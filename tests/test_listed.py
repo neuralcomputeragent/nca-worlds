@@ -1,5 +1,5 @@
-"""Answers that list the things, in made-up words: each line is tested by itself against every answer, and
-what its frame means is learned from answers."""
+"""Answers that list the things, in made-up words: each line is a case of its own, tested against every answer;
+what its frame means is learned from answers, and the lines of a question are taken to hold together."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -7,7 +7,7 @@ from itertools import permutations
 from random import Random
 
 from nca_worlds.arranged import groups, row
-from nca_worlds.listed import listed, tells, ways
+from nca_worlds.listed import lines, listed, tells, ways
 from nca_worlds.reasoner import Question, Reasoner
 
 SOUNDS = ("ba", "de", "fi", "go", "hu", "ka", "le", "mi", "no", "pu", "ra", "se", "ti", "vo", "zu")
@@ -56,14 +56,16 @@ def test_a_question_whose_answers_are_lists_is_its_lines_about_the_things_listed
     assert found is not None
     assert found.lines == ((("Mo Dil", "Ka"), "_ stands before _"), (("Zu",), "if _ is first which holds"))
     assert found.options[0] == ("Mo Dil, Ka, Zu, Pem", ("Mo Dil", "Ka", "Zu", "Pem"))
-    proposed = ways(found, (row(), groups(2), groups(3)))
+    first, second = lines(found)
+    assert second.things == ("Zu",) and second.frame == "if _ is first which holds"
+    proposed = ways(first, (row(), groups(2), groups(3)))
     before = [option for way, option in proposed if way == ((("means", 2, "_ stands before _"), ("row", "before")), ("echo", ("listed", True)))]
     assert before == ["Mo Dil, Ka, Zu, Pem"] and tells(proposed, 3)
     assert all(way[0][1][0] == "row" for way, _ in proposed), "the answers list the same things: groups tell nothing apart"
     assert listed((question[0], question[1], ("Ka stands before Zu", "Zu is last"))) is None
     some = listed((("Ka is there",), "which", ("Ka, Zu", "Zu, Pem", "Ka, Pem")))
     assert some is not None
-    there = [option for way, option in ways(some, (row(), groups(2))) if way == ((("means", 1, "_ is there"), ("groups2", ("in", 0))), ("echo", ("listed", True)))]
+    there = [option for way, option in ways(lines(some)[0], (row(), groups(2))) if way == ((("means", 1, "_ is there"), ("groups2", ("in", 0))), ("echo", ("listed", True)))]
     assert there == ["Ka, Zu", "Ka, Pem"]
 
 
@@ -87,10 +89,10 @@ def test_whether_the_asking_wants_the_order_that_keeps_the_lines_or_the_one_that
 
 def test_a_frame_with_a_word_more_is_read_by_what_its_words_meant() -> None:
     rng, reasoner = Random(5), Reasoner(kept={})
-    taught = [dealt(rng) for _ in range(80)]
+    taught = [dealt(rng) for _ in range(40)]
     asked = [dealt(rng, more="mo") for _ in range(60)]
     for question, _ in asked:
         reasoner.read(question)
     alone = sum(reasoner.says(question) == answer for question, answer in asked)
     reasoner.learn(taught)
-    assert sum(reasoner.says(question) == answer for question, answer in asked) >= max(45, alone + 20)
+    assert alone <= 30 and sum(reasoner.says(question) == answer for question, answer in asked) >= 54

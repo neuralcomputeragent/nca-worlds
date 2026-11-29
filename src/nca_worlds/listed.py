@@ -5,12 +5,13 @@ that a list can show, each thing's place (in a row, where it stands in the list;
 listed at all). A line that shows one or two of the things listed anywhere is a statement of them: under a
 meaning for its frame it holds in an answer's arrangement or fails there, and nothing has to be tried.
 
-Each line is read by itself. A way of answering is what a line's frame means, and whether the line holds; it is
-offered for every answer of which that is so. The core's learner shares the belief in a meaning among the
-answers it gives (§82.22), so a meaning that holds in every answer favours none, and under right meanings the
-answer in which every line holds has every line's share while each other answer lacks one. What a frame means
-is learned from answers and starts from what its words meant in other frames (``pieces``), so a sentence met
-once is read by its words; whether the sentence asking wants the answer in which the lines hold, or the one in
+The meanings of one line are rivals; the lines of a question hold together. So each line is a case of its own
+for the learner, with the question's answer: a way of answering is what the line's frame means, and whether
+the line holds, offered for every answer of which that is so. The core's learner shares the belief in a
+meaning among the answers it gives (§82.22), so a meaning that holds in every answer favours none. An answer
+is then believed by the product of what the lines give it (``Reasoner.weighed``). What a frame means is
+learned from answers and starts from what its words meant in other frames (``pieces``), so a sentence met once
+is read by its words; whether the sentence asking wants the answer in which the lines hold, or the one in
 which some line fails, is learned under its words. A meaning and "holds" are offered for the same answers as
 the opposite meaning and "fails", and no answer tells the two apart: before any answer a line is taken to
 hold in the answer wanted (``pieces.first``).
@@ -66,31 +67,44 @@ def listed(question: Question, long: int = 3) -> Listed | None:
     return Listed(tuple(dict.fromkeys(lines)), " ".join(words(question[1])), options) if lines else None
 
 
-def ways(case: Listed, layouts: Sequence[Layout]) -> list[tuple[Way, Hashable]]:
-    """The ways of answering a question whose answers are lists. For each layout a list can show and under
-    which the answers offered differ, each line and each meaning its frame may have: a way with the meaning
-    and the echo that the line holds, offered for every answer in which it does, and a way with the echo
-    that it fails, offered for the others. An answer that leaves a thing of the line unplaced is offered
-    neither way."""
-    things = sorted({item for _, found in case.options for item in found})
+class Line(NamedTuple):
+    """One line of a question whose answers are lists: its things, its frame, the words of the sentence
+    asking, and the answers offered with what they list."""
+
+    things: tuple[str, ...]
+    frame: str
+    asked: str
+    options: tuple[tuple[str, tuple[str, ...]], ...]
+
+
+def lines(case: Listed) -> list[Line]:
+    """The lines of a question, each as a case of its own."""
+    return [Line(found, frame, case.asked, case.options) for found, frame in case.lines]
+
+
+def ways(line: Line, layouts: Sequence[Layout]) -> list[tuple[Way, Hashable]]:
+    """The ways of answering by one line. For each layout a list can show and under which the answers
+    offered differ, and each meaning the line's frame may have: a way with the meaning and the echo that
+    the line holds, offered for every answer in which it does, and a way with the echo that it fails,
+    offered for the others. An answer that leaves a thing of the line unplaced is offered neither way."""
+    things = sorted({item for _, found in line.options for item in found})
     out: list[tuple[Way, Hashable]] = []
     for layout in layouts:
         if layout.listed is None:
             continue
-        shown = [layout.listed(found, things) for _, found in case.options]
+        shown = [layout.listed(found, things) for _, found in line.options]
         if all(one == shown[0] for one in shown):
             continue
-        for found, frame in case.lines:
-            held: dict[Hashable, list[bool | None]] = {}
-            for at, places in enumerate(shown):
-                if places is None or any(thing not in places for thing in found):
-                    continue
-                for meaning, holds in (layout.two if len(found) == 2 else layout.one(len(places))).items():
-                    held.setdefault(meaning, [None] * len(shown))[at] = bool(holds(*(places[thing] for thing in found)))  # type: ignore[arg-type]
-            for meaning, each in held.items():
-                part = (("means", len(found), frame), (layout.name, meaning))
-                out.extend(((part, ("echo", ("listed", value))), option)
-                           for (option, _), value in zip(case.options, each, strict=True) if value is not None)
+        held: dict[Hashable, list[bool | None]] = {}
+        for at, places in enumerate(shown):
+            if places is None or any(thing not in places for thing in line.things):
+                continue
+            for meaning, holds in (layout.two if len(line.things) == 2 else layout.one(len(places))).items():
+                held.setdefault(meaning, [None] * len(shown))[at] = bool(holds(*(places[thing] for thing in line.things)))  # type: ignore[arg-type]
+        for meaning, each in held.items():
+            part = (("means", len(line.things), line.frame), (layout.name, meaning))
+            out.extend(((part, ("echo", ("listed", value))), option)
+                       for (option, _), value in zip(line.options, each, strict=True) if value is not None)
     return out
 
 

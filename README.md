@@ -137,19 +137,20 @@ left out, in lines and in what is laid out: it teaches nothing and its readings 
 
 Where every answer offered lists things set apart by commas, an answer is itself an arrangement: the things in
 a row in the order listed, and the group of the things listed. `listed` then tries nothing. A line showing one
-or two of the things listed holds in an answer's arrangement or fails there, and each line is read by itself:
-a way of answering is what the line's frame means and whether the line holds, offered for every answer of
-which that is so. The core shares the belief in a meaning among the answers it gives, so a meaning holding in
-every answer favours none, and under right meanings the answer that keeps every line has every line's share.
-A frame's meaning is made of its words' pieces, as above, so a sentence met once is read by what its words
-meant in other sentences. Whether the sentence asking wants the answer that keeps the lines or the one that
-fails one is learned under its words. A meaning with "holds" and its opposite with "fails" are offered for
-the same answers; before any answer a line is taken to hold in the answer wanted, two to one.
+or two of the things listed holds in an answer's arrangement or fails there. The meanings of one line are
+rivals, but the lines of a question hold together: each line is a case of its own for the learner, a way of
+answering being what the line's frame means and whether the line holds, offered for every answer of which that
+is so; and an answer is believed by the product of what the lines give it. The core shares the belief in a
+meaning among the answers it gives, so a meaning holding in every answer favours none. A frame's meaning is
+made of its words' pieces, as above, so a sentence met once is read by what its words meant in other
+sentences. Whether the sentence asking wants the answer that keeps the lines or the one that fails one is
+learned under its words. A meaning with "holds" and its opposite with "fails" are offered for the same
+answers; before any answer a line is taken to hold in the answer wanted, two to one.
 
 On made-up words (three lines true of a hidden order of five, four orders listed) 60 of 60 asked after 40
-taught, for both askings; with a word more in every frame asked about, 47 to 57 of 60 against 13 to 25
-untaught. On ordinary prose it reads a line only loosely: a word comes to stand for the strict meaning
-("just before") as readily as for the loose one ("before"), since credit is shared question by question.
+taught, for both askings, and 59 or 60 with a word more in every frame asked about. On ordinary prose it
+stands a few points over chance: a word's plain meaning fails in one sentence in five, and most rules written
+in prose are not one relation between two of the things listed.
 
 ## Answers weighed
 

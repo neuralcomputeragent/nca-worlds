@@ -44,7 +44,7 @@ from .beside import Beside, Same, fitted
 from .found import bound, found, row
 from .frames import Frames, words
 from .joined import Joins, Leaf, Node, Truth, parse
-from .listed import Listed, listed, tells
+from .listed import Line, Listed, lines, listed, tells
 from .listed import ways as listings
 from .marks import Weigher
 from .pieces import first, made
@@ -91,8 +91,8 @@ class Reasoner:
         self.made = made
         self._trees: dict[Question, Node | None] = {}
         self.hold = hold
-        self._signs: dict[Case | Laid | Listed, frozenset[str]] = {}
-        self._proposed: dict[Case | Laid | Listed, list[tuple[Way, Hashable]]] = {}
+        self._signs: dict[Case | Laid | Line, frozenset[str]] = {}
+        self._proposed: dict[Case | Laid | Line, list[tuple[Way, Hashable]]] = {}
         self._like: dict[Case, dict[str, tuple[str, bool] | None]] = {}
         self._offered: dict[tuple[str, ...], list[Reading]] = {}
         self._cases: list[Case] | None = None
@@ -108,7 +108,7 @@ class Reasoner:
         self._sifted: list[tuple[list[str], list[Reading] | None]] | None = None
         self.learner = self._learner()
 
-    def _learner(self) -> Signed[Case | Laid | Listed]:
+    def _learner(self) -> Signed[Case | Laid | Line]:
         return Signed(self.propose, lambda case: self._signs[case], made=self.made, first=first, hold=self.hold,
                       under=lambda part: part[1][:2] if part[0] == "says" else None,  # type: ignore[index]
                       lead=lambda part: part[0] not in ("says", "echo", "named"))
@@ -181,7 +181,6 @@ class Reasoner:
         signs the words of the sentence asking; otherwise as a case."""
         shown = listed(question)
         if shown is not None:
-            self._signs[shown] = frozenset(shown.asked.split())
             return shown
         found = laid(question, self.frames.split, self.simple())
         if found is None:
@@ -516,13 +515,14 @@ class Reasoner:
                 out.append(((("reading", reading), ("says", (reading, follows, key)), part, *joins), option))
         return out
 
-    def propose(self, case: Case | Laid | Listed) -> list[tuple[Way, Hashable]]:
+    def propose(self, case: Case | Laid | Line) -> list[tuple[Way, Hashable]]:
         """Every reading offered for the case with, for each answer offered, the way that gives it: the reading
         and the tie of what follows under it to that answer. A reading under which the lines cannot hold gives
-        no answer. A question laid out is given its ways by ``arranged``, one whose answers are lists by
-        ``listed``."""
-        if isinstance(case, Listed):
+        no answer. A question laid out is given its ways by ``arranged``, a line of one whose answers are
+        lists by ``listed``."""
+        if isinstance(case, Line):
             if case not in self._proposed:
+                self._signs[case] = frozenset(case.asked.split())
                 self._proposed[case] = listings(case, self.arranger.layouts)
             return self._proposed[case]
         if isinstance(case, Laid):
@@ -600,7 +600,7 @@ class Reasoner:
         self.learner = self._learner()
         plain = [(self.met(question), answer) for question, answer in self.taught if self.tree(question) is None]
         self.arranger.tell((case, answer) for case, answer in plain if isinstance(case, Laid))
-        reached = self.learner.learn(plain)
+        reached = self.learner.learn((one, answer) for case, answer in plain for one in (lines(case) if isinstance(case, Listed) else [case]))
         self.weigher.learn(self.taught)
         joined = [(question, answer) for question, answer in self.taught if self.tree(question) is not None]
         return reached + self.joins.fit([(self.tree(question), self.settling(question), answer) for question, answer in joined], modes=2)  # type: ignore[misc]
@@ -612,7 +612,29 @@ class Reasoner:
         if tree is not None:
             return self.joins.says(tree, self.settling(question))
         case = self.met(question)
-        if isinstance(case, Listed) and not tells(self.propose(case), len(case.options)):
-            return self.weigher.says(question)
-        said = self.learner.says(case)
+        said = self.weighed(case) if isinstance(case, Listed) else self.learner.says(case)
         return said if isinstance(said, str) else self.weigher.says(question)
+
+    def weighed(self, case: Listed, together: bool = True) -> Hashable | None:
+        """The answer most believed where the answers are lists, or ``None`` where no line tells some answers
+        from others. Each line that tells gives the answers its beliefs, made to sum to one; an answer it
+        says nothing of has an even share. The lines hold together, so an answer's belief is the product
+        of what the lines give it; without ``together``, the sum."""
+        offered = [option for option, _ in case.options]
+        behind = dict.fromkeys(offered, 0.0)
+        told = False
+        for line in lines(case):
+            proposed = self.propose(line)
+            if not tells(proposed, len(offered)):
+                continue
+            told = True
+            table = self.learner.beliefs({part for way, _ in proposed for part in way}, self._signs[line])
+            experts, places = self.learner.gathered(proposed)
+            mine = dict.fromkeys(offered, 0.0)
+            for (_, option), belief in zip(proposed, self.learner.weighed(experts, places, table), strict=True):
+                mine[option] += belief  # type: ignore[index]
+            whole = sum(mine.values())
+            for option in offered:
+                share = mine[option] / whole if whole > 0 and mine[option] > 0 else 1 / len(offered)
+                behind[option] += log(share) if together else share
+        return max(offered, key=lambda option: (behind[option], option)) if told else None
