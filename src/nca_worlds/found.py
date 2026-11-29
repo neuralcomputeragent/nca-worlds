@@ -6,6 +6,7 @@ frame may mean are the same up to the names of the kinds; one of each such famil
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from itertools import permutations, product
 
 from .worlds import World
@@ -48,3 +49,32 @@ def found(sizes: tuple[int, ...] = (2, 3), known: tuple[World, ...] = ()) -> dic
                 seen.add(shape(world))
                 kept[world.name] = world
     return kept
+
+
+def row(size: int) -> World:
+    """Places in a row: one before another or not, and each distance from one to another a relation of its own.
+    The kinds of pair are the distances, and two in a row add."""
+    steps = {f"by{step}": (lambda a, b, step=step: b - a == step) for step in range(size)}
+    return World(f"row{size}", list(range(size)), {"before": lambda a, b: a < b, **steps})  # type: ignore[operator, dict-item]
+
+
+def bound(size: int = 5) -> dict[str, World]:
+    """Worlds of two marks set side by side ``size`` times and bound together: a value is a mark in each place,
+    and a relation holds of two values when one relation of two marks holds in every place. One world for each
+    one and each two of the relations of two marks, a relation and the same turned round counted once and the
+    two that hold of all pairs or of none left out. (A value is as well the group of the places marked.)"""
+    tables = sorted({min(bits, sum(1 << n for n, (a, b) in enumerate(product(range(2), repeat=2)) if bits >> (2 * b + a) & 1))
+                     for bits in range(1, 15)})
+    values = list(product(range(2), repeat=size))
+
+    def held(bits: int) -> Callable[[tuple[int, ...], tuple[int, ...]], bool]:
+        return lambda a, b: all(bits >> (2 * x + y) & 1 for x, y in zip(a, b, strict=True))
+
+    out = {}
+    for n, first in enumerate(tables):
+        for second in [None, *tables[n + 1:]]:
+            relations = {f"all{first}": held(first)} | ({} if second is None else {f"all{second}": held(second)})
+            world = World(f"bound{size}x{first}" + ("" if second is None else f"x{second}"), values, relations)  # type: ignore[arg-type]
+            if len(world.kinds) > 1:
+                out[world.name] = world
+    return out

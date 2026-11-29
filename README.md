@@ -52,20 +52,39 @@ real question counts for it. Readings under which the questions read could not h
 are offered are dropped first. The sifting says nothing where fewer than five of the pieces read make a ring;
 lines without rings contradict under hardly any reading.
 
+## Worlds built from worlds
+
+Where frames are many and their lines make no ring, `beside` reads them by their words. A word in every frame
+says nothing; words joined by rivalry (they never share a frame) are on one axis. Each axis says nothing or
+carries a world and, in it, a meaning for each thing a frame may show there, in a line and as an answer (one
+step north in a line, anywhere north as an answer). Lines bind each axis apart from the others, so the worlds
+stand side by side without their product being laid out. The reading is fitted to the questions answered so far.
+Two builders supply worlds for the axes besides the found ones: `found.row`, places in a row with every distance
+a relation, and `found.bound`, two marks set side by side five times with one relation of marks holding in every
+place (a value is as well a group of places: one group within another, two apart, and 53 more).
+
+## Statements joined
+
+`joined` parts a sentence asking at its brackets into statements written like lines and the words that join
+them. A statement is true where its meaning follows from the lines of its kind, false where it cannot hold with
+them, open otherwise. A joining of two parts may mean any of the sixteen ways of making one truth of two; which
+it means, and which answer goes with true, false and open, are fitted to the answered questions.
+
 ## Learning
 
 `reasoner.Reasoner` offers, for a question, the readings the sifting left for its frames, each one part over all
-the frames said together; where the sifting says nothing it offers every reading of the question's frames in the
-three worlds written out. Under a reading the world says which meanings hold of the two things asked about, and
-the reading's own table ties that to an answer. Which reading holds and what its table says are learned from
-answers on the core's `Signed`. A tie is also made of whether it agrees with the echo: an answer worded like a
-frame is right when that frame's meaning follows. How far the echo is to be trusted is learned and stays with the
-reasoner, so a kind of question never answered can be answered from its lines and what another kind taught.
+the frames said together; where the sifting says nothing, the reading by axes fitted to the answers so far; and
+failing that every reading of the question's frames in the worlds written out. Under a reading the world says
+which meanings hold of the two things asked about, and the reading's own table ties that to an answer. Which
+reading holds and what its table says are learned from answers on the core's `Signed`. A tie is also made of
+whether it agrees with the echo: an answer worded like a frame is right when that frame's meaning follows. How
+far the echo is to be trusted is learned and stays with the reasoner, so a kind of question never answered can
+be answered from its lines and what another kind taught. One reasoner holds all of it.
 
 ## What is given
 
-The form of a world and of a meaning, the three worlds written out (used only where the sifting says nothing),
-the echo as a piece a tie may be made of, the least number of rings, and the reasoner. Only worlds of one
-relation on up to three values are found; sets and places on a plane are not among them. A question is read in
-one world; one that mixes kinds of statement is not parted. Where the sifting is wrong and speaks, answers cannot
-overrule it.
+The form of a world and of a meaning; the builders `row` and `bound`; the echo as a piece a tie may be made of;
+brackets as grouping; the least number of rings for the sifting to speak; and the reasoner. The three worlds
+written out are used only where neither the sifting nor the axes give a reading; `Reasoner(kept={})` does
+without them. Where the sifting is wrong and speaks, answers cannot overrule it. A question asking about two
+pairs at once is not read.

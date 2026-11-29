@@ -8,7 +8,9 @@ own says which answer goes with that.
 Before any answer, the questions read sift the readings (``sift``) of the worlds written in ``worlds`` and of
 every world ``found`` gives. The readings offered are those the sifting left; where it says nothing, because
 the lines read make too few rings to contradict anything or there are too many readings to try, they are all
-the readings in the worlds written out. Which holds, and its table, are learned from answers by the core's
+the readings in the worlds written out, or, where the frames are too many for that and their words fall into
+axes, the reading by axes that the answers so far fit best (``beside``). Which holds, and its table, are learned
+from answers by the core's
 ``nca.learning.signs.Signed``: the signs of a question are its words, a reading is kept whole and starts from
 pieces (its world, each frame's meaning), and its table is counted under it. A tie of the table is also made of
 whether it agrees with the echo: that an answer worded like a frame read is right when that frame's meaning
@@ -18,19 +20,27 @@ be trusted is learned like any piece, so a tie learned on one kind of question i
 """
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
+from functools import cache
 from itertools import product
 from random import Random
 
 from nca.learning.signs import Part, Signed, Way
 
-from .found import found
+from .beside import NONE, Beside, Same, axes, fitted, on
+from .found import bound, found, row
 from .frames import Frames, words
+from .joined import Joins, Leaf, Node, Truth, parse
 from .sift import Reading, apart, left
 from .worlds import Meaning, World, worlds
 
 Question = tuple[tuple[str, ...], str, tuple[str, ...]]
 Case = tuple[tuple[tuple[str, str, str], ...], tuple[str, str], tuple[tuple[str, str], ...]]
+
+
+@cache
+def _bound() -> dict[str, World]:
+    return bound()
 
 
 class Reasoner:
@@ -48,21 +58,35 @@ class Reasoner:
         self.frames, self.most, self.sample, self.seed = Frames(), most, sample, seed
         self.worlds = worlds() if kept is None else kept
         self.every = {**(found(known=tuple(self.worlds.values())) if tried is None else tried), **self.worlds}
+        self.built: dict[str, Beside] = {}
         self.read_: list[Question] = []
+        self.taught: list[tuple[Question, str]] = []
+        self.joins = Joins()
+        self._trees: dict[Question, Node | None] = {}
+        self.hold = hold
         self._signs: dict[Case, frozenset[str]] = {}
         self._proposed: dict[Case, list[tuple[Way, Hashable]]] = {}
         self._left: dict[str, list[Reading] | None] | None = None
         self._frames: list[str] = []
-        self.learner: Signed[Case] = Signed(self.propose, lambda case: self._signs[case], made=self.made, hold=hold,
-                                            under=lambda part: part[1][:2] if part[0] == "says" else None)  # type: ignore[index]
+        self._seen: set[Question] = set()
+        self._sifted: list[tuple[list[str], list[Reading] | None]] | None = None
+        self.learner = self._learner()
+
+    def _learner(self) -> Signed[Case]:
+        return Signed(self.propose, lambda case: self._signs[case], made=self.made, hold=self.hold,
+                      under=lambda part: part[1][:2] if part[0] == "says" else None)  # type: ignore[index]
 
     def read(self, question: Question) -> None:
         """Take a question's sentences as text, the answers offered among them; which answer is right is
-        neither needed nor used."""
+        neither needed nor used. A question read before is not read again."""
+        if question in self._seen:
+            return
+        self._seen.add(question)
         self.frames.take([*question[0], question[1], *question[2]])
         self.read_.append(question)
-        self._left = None
+        self._sifted = self._left = None
         self._proposed.clear()
+        self._trees.clear()
 
     def case(self, question: Question) -> Case:
         """A question as lines of thing, frame, thing; the two things asked about; and each answer with the frame
@@ -82,10 +106,11 @@ class Reasoner:
         self._signs[case] = frozenset(words(" ".join((*question[0], question[1]))))
         return case
 
-    def left(self) -> dict[str, list[Reading] | None]:
-        """For each frame, the readings the questions read leave for the frames it is said with, or ``None``
-        where they were not sifted. Frames go together when they are said of things some lines join."""
-        if self._left is None:
+    def sifted(self) -> list[tuple[list[str], list[Reading] | None]]:
+        """The frames said together, group by group, each with the readings the questions read leave for it, or
+        ``None`` where they were not sifted. Frames go together when they are said of things some lines join.
+        Kept until another question is read."""
+        if self._sifted is None:
             cases = [self.case(question) for question in self.read_]
             pieces = [piece for case in cases for piece in apart(case[0])]
             group: dict[str, str] = {}
@@ -98,17 +123,47 @@ class Reasoner:
             for piece in pieces:
                 for _, frame, _ in piece:
                     group[root(frame)] = root(piece[0][1])
-            self._left, self._frames = {}, sorted(group)
+            self._sifted = []
             for head in sorted({root(frame) for frame in group}):
                 mine = [piece for piece in pieces if root(piece[0][1]) == head]
                 rng = Random(self.seed)
                 mine = sorted(rng.sample(mine, min(self.sample, len(mine))), key=len, reverse=True)
                 asked = [case for case in cases if case[0] and root(case[0][0][1]) == head]
                 kept = left(self.every, mine, rng, fit=lambda reading, asked=asked: self.telling(reading, asked))
-                for frame in group:
-                    if root(frame) == head:
-                        self._left[frame] = kept
+                self._sifted.append((sorted(frame for frame in group if root(frame) == head), kept))
+        return self._sifted
+
+    def left(self) -> dict[str, list[Reading] | None]:
+        """For each frame, the readings offered for the frames it is said with: those the sifting left, or
+        where it says nothing those fitted by axes to the answers so far, or ``None``."""
+        if self._left is None:
+            self._left, self._frames = {}, sorted(frame for frames, _ in self.sifted() for frame in frames)
+            for frames, kept in self.sifted():
+                if kept is None:
+                    kept = self.beside(frames)
+                for frame in frames:
+                    self._left[frame] = kept
         return self._left
+
+    def beside(self, frames: Sequence[str]) -> list[Reading] | None:
+        """Where the lines sift nothing: the reading of these frames by the axes of their words that the
+        questions answered so far fit best (``beside``), in the found worlds, a row long enough for the
+        largest of those questions, and the worlds of marks bound side by side; ``None`` where the frames have no axes or nothing is answered yet."""
+        mine = set(frames)
+        answered = []
+        for question, answer in self.taught:
+            lines, asked, _ = self.case(question)
+            if lines and all(frame in mine for _, frame, _ in lines):
+                answered.append((lines, asked, question[2], answer))
+        if not answered:
+            return None
+        things = max(len({thing for a, _, b in lines for thing in (a, b)}) for lines, _, _, _ in answered)
+        long = row(min(things, 8))
+        world = fitted(frames, {**self.every, long.name: long, **_bound()}, answered)
+        if world is None:
+            return None
+        self.built[world.name] = world
+        return [(world.name, Same())]
 
     def telling(self, reading: Reading, cases: Sequence[Case], most: int = 60) -> bool:
         """Whether the questions read have, under a reading, at least as many outcomes as answers are offered.
@@ -154,7 +209,7 @@ class Reasoner:
                 like[key] = (near[0], key != bare) if near else None
             out: list[tuple[Way, Hashable]] = []
             for name, meant in offered:
-                world = self.every[name]
+                world = self.built.get(name) or self.every[name]
                 reading = (name, tuple(sorted(meant.items())))
                 allowed = world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
                 if allowed is None:
@@ -164,8 +219,7 @@ class Reasoner:
                 echoed: dict[str, bool | None] = {}
                 for key, hit in like.items():
                     if hit is not None and hit[0] in meant:
-                        mask = world.meanings[meant[hit[0]]]
-                        echoed[key] = allowed & ~(world.turn[mask] if hit[1] else mask) == 0
+                        echoed[key] = world.said(allowed, world.meanings[meant[hit[0]]], hit[1])
                     elif hit is not None:
                         echoed[key] = None
                 rest = None if None in echoed.values() else not any(echoed.values())
@@ -174,24 +228,93 @@ class Reasoner:
             self._proposed[case] = out
         return self._proposed[case]
 
-    @staticmethod
-    def made(part: Part) -> tuple[Hashable, ...]:
-        """A reading is made of its world and each frame's meaning; a tie of the world, what follows and the
-        answer, and of whether it agrees with the echo."""
+    def made(self, part: Part) -> tuple[Hashable, ...]:
+        """A reading is made of its world, each frame's meaning and what each lone word does (``turns``); a tie
+        of the world, what follows and the answer, and of whether it agrees with the echo."""
         if part[0] == "reading":
             name, meant = part[1]  # type: ignore[misc]
-            return (("world", name), *(("means", name, frame, meaning) for frame, meaning in meant))
+            return (("world", name), *self.turns(meant), *(("means", name, frame, meaning) for frame, meaning in meant))
         (name, _), follows, key, agrees = part[1]  # type: ignore[misc]
         return (("ties", name, follows, key), *(() if agrees is None else (("echo", agrees),)))
 
+    @staticmethod
+    def turns(meant: Sequence[tuple[str, Meaning]]) -> list[Hashable]:
+        """For each word that stands alone on an axis of these frames beside an axis of two rivals: whether a
+        frame with the word means what the frame with the other rival means without it. The piece names the
+        word, so what a word was found to do is there wherever the word is met again."""
+        given = dict(meant)
+        found = axes(list(given)) if len(given) > 2 else []
+        pairs = [axis for axis in found if len(axis) == 2 and NONE not in axis]
+        out: list[Hashable] = []
+        for lone in (axis for axis in found if len(axis) == 2 and axis[1] == NONE):
+            for first, second in pairs:
+                at = {(on((first, second), frame), on(lone, frame)): meaning for frame, meaning in given.items()}
+                if len(at) == 4 == len(given):
+                    out.append(("turns", lone[0], at[first, lone[0]] == at[second, NONE] and at[second, lone[0]] == at[first, NONE]))
+        return out
+
+    def tree(self, question: Question) -> Node | None:
+        """The sentence asking as a joining of statements (``joined``), or ``None`` where it is none."""
+        if question not in self._trees:
+            self.left()
+            self._trees[question] = parse(question[1], self.frames.thing, self._frames)
+        return self._trees[question]
+
+    def settling(self, question: Question) -> Callable[[int], Callable[[Leaf], Truth]]:
+        """For a question that joins statements: how a statement is settled from the lines said with its frame,
+        as more than half of the readings offered for them have it, those the learner
+        trusts under half as much as the most trusted left out. Way 0 reads a statement as an answer is
+        read, way 1 as a line."""
+        lines = self.case(question)[0]
+        together = {frame: n for n, (frames, _) in enumerate(self.sifted()) for frame in frames}
+
+        def settled(way: int) -> Callable[[Leaf], Truth]:
+            def under(reading: Reading, statement: Leaf) -> Truth:
+                a, frame, b = statement
+                name, meant = reading
+                mine = [(x, one, y) for x, one, y in lines if together.get(one) == together[frame]]
+                if name in self.built:
+                    built = self.built[name]
+                    held = built.allowed(mine, (a, b))
+                    if held is None:
+                        return None
+                    return True if built.said(held, frame, lined=bool(way)) else False if built.denied(held, frame, lined=bool(way)) else None
+                world = self.every[name]
+                allowed = world.allowed([(x, world.meanings[meant[one]], y) for x, one, y in mine], (a, b))
+                if allowed is None:
+                    return None
+                mask = world.meanings[meant[frame]]
+                return True if world.said(allowed, mask) else False if world.denied(allowed, mask) else None
+
+            def leaf(statement: Leaf) -> Truth:
+                offered = self.left().get(statement[1]) or []
+                trust = [self.learner.share(("reading", (name, tuple(sorted(meant.items()))))) for name, meant in offered]
+                found = [under(reading, statement) for reading, one in zip(offered, trust, strict=True) if 2 * one >= max(trust)]
+                return next((truth for truth in (True, False) if 2 * found.count(truth) > len(found)), None)
+
+            return leaf
+
+        return settled
+
     def learn(self, shown: Iterable[tuple[Question, str]]) -> int:
-        """Read the questions shown and learn from their answers. Gives how many of them some reading reached."""
+        """Read the questions shown and learn from their answers, together with those shown before. Gives how
+        many of all the questions shown so far some reading reached or the joinings fitted answer rightly."""
         shown = list(shown)
         for question, _ in shown:
             self.read(question)
-        return self.learner.learn([(self.case(question), answer) for question, answer in shown])
+        self.taught.extend(shown)
+        self._left = None
+        self._proposed.clear()
+        self.learner = self._learner()
+        plain = [(question, answer) for question, answer in self.taught if self.tree(question) is None]
+        reached = self.learner.learn([(self.case(question), answer) for question, answer in plain])
+        joined = [(question, answer) for question, answer in self.taught if self.tree(question) is not None]
+        return reached + self.joins.fit([(self.tree(question), self.settling(question), answer) for question, answer in joined], modes=2)  # type: ignore[misc]
 
     def says(self, question: Question) -> str | None:
         """The answer with the most belief behind it, or ``None`` where no reading gives one."""
+        tree = self.tree(question)
+        if tree is not None:
+            return self.joins.says(tree, self.settling(question))
         said = self.learner.says(self.case(question))
         return said if isinstance(said, str) else None

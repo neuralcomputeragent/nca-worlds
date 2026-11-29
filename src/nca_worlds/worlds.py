@@ -101,6 +101,15 @@ class World:
                             row[j], net[j][i], changed = new, turn[new], True
         return net[where[asked[0]]][where[asked[1]]]
 
+    def said(self, allowed: int, mask: int, turned: bool = False) -> bool:
+        """Whether what a meaning says, or says the other way round, holds whichever of the allowed kinds the
+        pair is."""
+        return allowed & ~(self.turn[mask] if turned else mask) == 0
+
+    def denied(self, allowed: int, mask: int) -> bool:
+        """Whether what a meaning says holds of none of the allowed kinds."""
+        return allowed & mask == 0
+
     def follows(self, allowed: int) -> tuple[bool, ...]:
         """Which meanings hold whichever of the allowed kinds the pair is."""
         return tuple(allowed & ~mask == 0 for mask in self.meanings.values())
