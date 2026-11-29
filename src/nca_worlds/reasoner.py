@@ -19,6 +19,13 @@ frame no meaning, or the echo would say the same of every answer offered, it say
 names one of the two things is taken as the line most like the sentence asking with that thing first, and that
 echo is a part of its own kind that names the frame it is said of, starting from what naming did before. How far
 an echo is to be trusted is learned like any part, so what one kind of question taught is there for the next.
+
+A question whose answers are statements of their own things is laid out instead (``arranged``): its readings are
+a row or groups with a meaning for each frame, every arrangement is tried, and the same echo says whether an
+answer must hold or could.
+
+Where no reading gives an answer, the answers offered are weighed by their look (``marks``), with weights
+learned from the same answered questions.
 """
 from __future__ import annotations
 
@@ -26,21 +33,28 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from functools import cache
 from itertools import product
-from math import log, prod, sqrt
+from math import ceil, log, prod, sqrt
 from random import Random
 
 from nca.learning.signs import Part, Signed, Way
 
-from .beside import NONE, Beside, Same, axes, fitted, on
+from .arranged import Arranger, Laid, Layout, groups, laid, simple
+from .arranged import row as rows
+from .beside import Beside, Same, fitted
 from .found import bound, found, row
 from .frames import Frames, words
 from .joined import Joins, Leaf, Node, Truth, parse
+from .listed import Listed, listed, tells
+from .listed import ways as listings
+from .marks import Weigher
+from .pieces import first, made
 from .sift import Reading, apart, left
 from .worlds import Meaning, World, worlds
 
 Question = tuple[tuple[str, ...], str, tuple[str, ...]]
 Statement = tuple[str, str, str]
-Case = tuple[tuple[Statement, ...], tuple[str, str], tuple[tuple[str, str], ...], tuple[tuple[str, Statement, Statement], ...]]
+Pair = tuple[str, str]
+Case = tuple[tuple[Statement, ...], Pair, tuple[tuple[str, str], ...], tuple[tuple[str, Statement, Statement], ...], tuple[Pair, ...]]
 
 
 @cache
@@ -56,25 +70,37 @@ class Reasoner:
     are the worlds written out, the three of ``worlds()`` unless given; ``tried`` are the worlds the sifting
     tries besides, every one ``found`` gives unless given; ``sample`` is how many pieces of the questions read
     one sifting looks at, at most; ``odds`` is how many times less likely than under the best reading the answers
-    so far may be under a reading still offered where the questions read did not sift.
+    so far may be under a reading still offered where the questions read did not sift; ``marks`` gives the
+    weigher further marks of a question's answers (see ``Weigher``); ``rare`` is the least share of the
+    questions read that must show a frame, and never fewer than three of them, for the frame to be read.
     """
 
     def __init__(self, hold: float = 5.0, most: int = 3000, kept: dict[str, World] | None = None,
-                 tried: dict[str, World] | None = None, sample: int = 400, seed: int = 0, odds: float = 20.0) -> None:
-        self.frames, self.most, self.sample, self.seed, self.odds = Frames(), most, sample, seed, odds
+                 tried: dict[str, World] | None = None, sample: int = 400, seed: int = 0, odds: float = 20.0,
+                 layouts: Sequence[Layout] | None = None,
+                 marks: Callable[[Question], Sequence[Sequence[float]]] | None = None, rare: float = 0.002) -> None:
+        self.frames, self.most, self.sample, self.seed, self.odds, self.rare = Frames(), most, sample, seed, odds, rare
         self.worlds = worlds() if kept is None else kept
         self.every = {**(found(known=tuple(self.worlds.values())) if tried is None else tried), **self.worlds}
+        self.arranger = Arranger((rows(), groups(2), groups(3)) if layouts is None else layouts, most)
         self.built: dict[str, Beside] = {}
         self.read_: list[Question] = []
         self.taught: list[tuple[Question, str]] = []
         self.joins = Joins()
+        self.weigher = Weigher(more=marks)
+        self.made = made
         self._trees: dict[Question, Node | None] = {}
         self.hold = hold
-        self._signs: dict[Case, frozenset[str]] = {}
-        self._proposed: dict[Case, list[tuple[Way, Hashable]]] = {}
+        self._signs: dict[Case | Laid | Listed, frozenset[str]] = {}
+        self._proposed: dict[Case | Laid | Listed, list[tuple[Way, Hashable]]] = {}
         self._like: dict[Case, dict[str, tuple[str, bool] | None]] = {}
-        self._offered: dict[tuple[str, ...], list[tuple[str, dict[str, Meaning]]]] = {}
+        self._offered: dict[tuple[str, ...], list[Reading]] = {}
         self._cases: list[Case] | None = None
+        self._case: dict[Question, Case] = {}
+        self._said: dict[str, list[int]] | None = None
+        self._shown: Counter[str] | None = None
+        self._laid: list[Laid] | None = None
+        self._simple: frozenset[str] | None = None
         self._plain: set[str] | None = None
         self._left: dict[str, list[Reading] | None] | None = None
         self._frames: list[str] = []
@@ -82,9 +108,10 @@ class Reasoner:
         self._sifted: list[tuple[list[str], list[Reading] | None]] | None = None
         self.learner = self._learner()
 
-    def _learner(self) -> Signed[Case]:
-        return Signed(self.propose, lambda case: self._signs[case], made=self.made, hold=self.hold,
-                      under=lambda part: part[1][:2] if part[0] == "says" else None)  # type: ignore[index]
+    def _learner(self) -> Signed[Case | Laid | Listed]:
+        return Signed(self.propose, lambda case: self._signs[case], made=self.made, first=first, hold=self.hold,
+                      under=lambda part: part[1][:2] if part[0] == "says" else None,  # type: ignore[index]
+                      lead=lambda part: part[0] not in ("says", "echo", "named"))
 
     def read(self, question: Question) -> None:
         """Take a question's sentences as text, the answers offered among them; which answer is right is
@@ -99,21 +126,30 @@ class Reasoner:
         self._like.clear()
         self._offered.clear()
         self._trees.clear()
-        self._cases = self._plain = None
+        self._cases = self._plain = self._laid = self._simple = self._said = self._shown = None
+        self._case.clear()
 
     def case(self, question: Question) -> Case:
         """A question as lines of thing, frame, thing; the two things asked about; and each answer with the frame
         it is written in; and the lines that join two statements, each as the words around them and the two
         statements, where both are written like lines of two things met in the questions read. Any other line
-        that does not show two things is left out. An answer that only names one of
+        that does not show two things is left out, and so is a line whose frame too few of the questions
+        read show (``bar``): nothing can be learned of it. An answer that only names one of
         the two things asked about is written with the frame of the lines most like the sentence asking and
-        ``=``, ``turned`` where it names the second; where several frames are as like, once with each."""
-        lines, joined = [], []
+        ``=``, ``turned`` where it names the second; where several frames are as like, once with each. Last,
+        where the sentence asking shows four things, the two pairs it asks about, in order. The case's signs
+        are the words of its lines of two things and of four, and of the sentence asking."""
+        if question in self._case:
+            return self._case[question]
+        lines, joined, kept = [], [], []
         for line in question[0]:
             things, frame = self.frames.split(line)
             if len(things) == 2:
-                lines.append((things[0], frame, things[1]))
+                if self.said()[frame] >= self.bar():
+                    lines.append((things[0], frame, things[1]))
+                    kept.append(line)
             elif len(things) == 4:
+                kept.append(line)
                 said = frame.split()
                 at = [n for n, word in enumerate(said) if word == "_"]
                 first, second = " ".join(said[at[0]:at[1] + 1]), " ".join(said[at[2]:at[3] + 1])
@@ -133,9 +169,44 @@ class Reasoner:
                                for like in sorted(said) if len(asking & set(words(like))) == most)
             else:
                 options.append((option, frame if things in ((), pair) else frame + " turned"))
-        case = (tuple(lines), pair, tuple(options), tuple(joined))
-        self._signs[case] = frozenset(words(" ".join((*question[0], question[1]))))
+        also = ((asked[0], asked[1]), (asked[2], asked[3])) if len(asked) == 4 else ()
+        case = (tuple(lines), pair, tuple(options), tuple(joined), also)
+        self._signs[case] = frozenset(words(" ".join((*kept, question[1]))))
+        self._case[question] = case
         return case
+
+    def met(self, question: Question) -> Case | Laid | Listed:
+        """A question as the learner meets it: with its answers as arrangements where they are lists
+        (``listed``), or laid out where they are statements of their own things (``arranged.laid``), its
+        signs the words of the sentence asking; otherwise as a case."""
+        shown = listed(question)
+        if shown is not None:
+            self._signs[shown] = frozenset(shown.asked.split())
+            return shown
+        found = laid(question, self.frames.split, self.simple())
+        if found is None:
+            return self.case(question)
+        self._signs[found] = frozenset(words(found.asked))
+        return found
+
+    def said(self) -> Counter[str]:
+        """For each frame, how many of the questions read show it in a line or an answer."""
+        if self._shown is None:
+            self._shown = Counter(frame for question in self.read_
+                                  for frame in {self.frames.split(sentence)[1] for sentence in (*question[0], *question[2])})
+        return self._shown
+
+    def bar(self) -> int:
+        """How many of the questions read must show a frame for it to be read: three, and the share ``rare``
+        of them where that is more. A frame too rare teaches nothing and its readings cost as much as any."""
+        return max(3, ceil(self.rare * len(self.read_)))
+
+    def simple(self) -> frozenset[str]:
+        """The frames of one or two things, shown by enough of the questions read in a line or an answer
+        (``bar``), that are statements by themselves (``arranged.simple``)."""
+        if self._simple is None:
+            self._simple = simple(frame for frame, count in self.said().items() if count >= self.bar())
+        return self._simple
 
     def plain(self) -> set[str]:
         """The frames of the lines of two things in the questions read."""
@@ -148,12 +219,14 @@ class Reasoner:
                         self._plain.add(frame)
         return self._plain
 
-    def held(self, world: World, meant: dict[str, Meaning], case: Case, means: tuple[tuple[str, int], ...] = ()) -> int | None:
-        """What a case's lines allow of the two things asked about under a reading. A line joining two
+    def held(self, world: World, meant: dict[str, Meaning], case: Case, means: tuple[tuple[str, int], ...] = (),
+             of: Pair | None = None) -> int | None:
+        """What a case's lines allow of the two things asked about, or of the pair ``of``, under a reading. A line joining two
         statements holds in each way of the two being true or not that its joining allows: ``means`` gives,
         for the words around, a way numbered as in ``joined``; what is allowed is whatever some such way
         allows. Without ``means`` the lines that join are left out."""
-        lines, asked, _, joined = case
+        lines, asked, _, joined, _ = case
+        asked = asked if of is None else of
         base = [(a, world.meanings[meant[frame]], b) for a, frame, b in lines]
         ways = dict(means)
         mine = [one for one in joined if one[0] in ways and one[1][1] in meant and one[2][1] in meant]
@@ -191,13 +264,26 @@ class Reasoner:
                 for _, frame, _ in piece:
                     group[root(frame)] = root(piece[0][1])
             self._sifted = []
-            for head in sorted({root(frame) for frame in group}):
-                mine = [piece for piece in pieces if root(piece[0][1]) == head]
+            heads: dict[str, list[str]] = {}
+            for frame in sorted(group):
+                heads.setdefault(root(frame), []).append(frame)
+            under: dict[str, list[list[Statement]]] = {}
+            for piece in pieces:
+                under.setdefault(root(piece[0][1]), []).append(piece)
+            about: dict[str, list[Case]] = {}
+            for case in cases:
+                if case[0]:
+                    about.setdefault(root(case[0][0][1]), []).append(case)
+            for head in sorted(heads):
+                mine = under.get(head, [])
+                if sum(len(piece) for piece in mine) < 3:
+                    self._sifted.append((heads[head], None))
+                    continue
                 rng = Random(self.seed)
                 mine = sorted(rng.sample(mine, min(self.sample, len(mine))), key=len, reverse=True)
-                asked = [case for case in cases if case[0] and root(case[0][0][1]) == head]
+                asked = about.get(head, [])
                 kept = left(self.every, mine, rng, fit=lambda reading, asked=asked: self.telling(reading, asked))
-                self._sifted.append((sorted(frame for frame in group if root(frame) == head), kept))
+                self._sifted.append((heads[head], kept))
         return self._sifted
 
     def left(self) -> dict[str, list[Reading] | None]:
@@ -218,9 +304,14 @@ class Reasoner:
         largest of those questions, and the worlds of marks bound side by side; ``None`` where the frames have no axes or nothing is answered yet."""
         mine = set(frames)
         answered = []
-        for question, answer in self.taught:
-            lines, asked, _, _ = self.case(question)
-            if lines and all(frame in mine for _, frame, _ in lines):
+        if self._said is None:
+            self._said = {}
+            for at, (question, _) in enumerate(self.taught):
+                for frame in {frame for _, frame, _ in self.case(question)[0]}:
+                    self._said.setdefault(frame, []).append(at)
+        for question, answer in (self.taught[at] for at in sorted({at for frame in mine for at in self._said.get(frame, ())})):
+            lines, asked, _, _, _ = self.case(question)
+            if lines and all(frame in mine for _, frame, _ in lines) and laid(question, self.frames.split, self.simple()) is None:
                 answered.append((lines, asked, question[2], answer))
         if not answered:
             return None
@@ -240,7 +331,7 @@ class Reasoner:
             return True
         name, meant = reading
         world, seen, needed = self.every[name], set(), min(len({option for option, _ in case[2]}) for case in cases)
-        for lines, asked, _, _ in cases[:most]:
+        for lines, asked, _, _, _ in cases[:most]:
             if all(frame in meant for _, frame, _ in lines):
                 allowed = world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
                 seen.add(None if allowed is None else world.follows(allowed))
@@ -269,23 +360,55 @@ class Reasoner:
                 pool = self.every
             every = [(name, dict(zip(kinds, given, strict=True))) for name, world in pool.items()
                      if len(world.meanings) ** len(kinds) <= self.most for given in product(world.meanings, repeat=len(kinds))]
-            if self._cases is None:
-                self._cases = [self.case(question) for question in self.read_]
-            cases = [case for case in self._cases if case[0] and {frame for _, frame, _ in case[0]} <= set(kinds)]
-            fails = [self.fails(reading, cases) for reading in every]
-            least = min(fails, default=0)
-            band = 2 * sqrt(least * (1 - least / max(len(cases[:60]), 1)))
-            every = [reading for reading, failed in zip(every, fails, strict=True) if failed <= least + band]
-            live = [reading for reading in every if self.telling(reading, cases)] or every
-            told = []
-            for question, answer in self.taught:
-                case = self.case(question)
-                if case in cases:
-                    told.append((case, answer))
-            if len(told) > 1 and live:
-                scores = [self.foretells(reading, told) for reading in live]
-                live = [reading for reading, score in zip(live, scores, strict=True) if score >= max(scores) - log(self.odds)]
-            self._offered[key] = live
+            cases = [case for case in self.cases() if case[0] and {frame for _, frame, _ in case[0]} <= set(kinds)]
+            told = [(case, answer) for case, answer in ((self.case(question), answer) for question, answer in self.taught) if case in cases]
+            self._offered[key] = self.narrowed(every, cases, told)
+        return self._offered[key]
+
+    def cases(self) -> list[Case]:
+        """The questions read, as cases."""
+        if self._cases is None:
+            self._cases = [self.case(question) for question in self.read_]
+        return self._cases
+
+    def narrowed(self, every: Sequence[Reading], cases: Sequence[Case], told: Sequence[tuple[Case, str]]) -> list[Reading]:
+        """Of some readings, those the questions read and the answers so far leave: see ``readings``."""
+        fails = [self.fails(reading, cases) for reading in every]
+        least = min(fails, default=0)
+        band = 2 * sqrt(least * (1 - least / max(len(cases[:60]), 1)))
+        every = [reading for reading, failed in zip(every, fails, strict=True) if failed <= least + band]
+        live = [reading for reading in every if self.telling(reading, cases)] or list(every)
+        if len(told) > 1 and live:
+            scores = [self.foretells(reading, told) for reading in live]
+            live = [reading for reading, score in zip(live, scores, strict=True) if score >= max(scores) - log(self.odds)]
+        return live
+
+    @staticmethod
+    def alone(case: Case, frame: str) -> Case:
+        """A case with the lines of one frame only."""
+        return tuple(line for line in case[0] if line[1] == frame), case[1], case[2], (), case[4]
+
+    def apart(self, frame: str) -> list[Reading]:
+        """The readings of one frame's lines by themselves, for cases whose frames the questions read did not
+        sift: every meaning for the frame in each world written out, or in every world where none is, that
+        the questions read with this frame among several, cut down to its lines, and their answers so far
+        leave (``narrowed``). Readings that say the same of every such question looked at are one."""
+        key = ("", frame)
+        if key not in self._offered:
+            pool = self.worlds or self.every
+            cases = [self.alone(case, frame) for case in self.cases()
+                     if len({one for _, one, _ in case[0]}) > 1 and any(one == frame for _, one, _ in case[0])]
+            told = [(self.alone(case, frame), answer) for case, answer in ((self.case(question), answer) for question, answer in self.taught)
+                    if len({one for _, one, _ in case[0]}) > 1 and any(one == frame for _, one, _ in case[0])]
+            first: dict[tuple[object, ...], Reading] = {}
+            for name, world in pool.items():
+                for given, mask in world.meanings.items():
+                    seen = []
+                    for lines, asked, _, _, _ in cases[:60]:
+                        allowed = world.allowed([(a, mask, b) for a, _, b in lines], asked)
+                        seen.append(None if allowed is None else (world.said(allowed, mask), world.said(allowed, mask, True)))
+                    first.setdefault(tuple(seen), (name, {frame: given}))
+            self._offered[key] = self.narrowed(list(first.values()), cases, told)
         return self._offered[key]
 
     def fails(self, reading: Reading, cases: Sequence[Case], most: int = 60) -> int:
@@ -293,7 +416,7 @@ class Reasoner:
         name, meant = reading
         world = self.every[name]
         return sum(world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked) is None
-                   for lines, asked, _, _ in cases[:most] if asked[0] != asked[1])
+                   for lines, asked, _, _, _ in cases[:most] if asked[0] != asked[1])
 
     def foretells(self, reading: Reading, told: Sequence[tuple[Case, str]]) -> float:
         """The log of the chance a reading gives the answers of answered questions, each from the others, by
@@ -343,8 +466,9 @@ class Reasoner:
         under which the lines cannot hold gives one way and no answer. The third part of a way is what the
         echo says: in an answer that names a thing, of which line frame it is said. Where lines of the case
         join two statements, the ways are given once for every way the words around them may join, and that
-        way is a fourth part."""
-        lines, asked, options, joined = case
+        way is a fourth part. Where the sentence asking is of several pairs, what follows is what follows of
+        each in turn."""
+        lines, asked, options, joined, also = case
         name, meant = offered
         if case not in self._like:
             found: dict[str, tuple[str, bool] | None] = {}
@@ -370,7 +494,10 @@ class Reasoner:
             if allowed is None:
                 out.append(((("reading", reading), ("says", (reading, "cannot hold", "")), *joins), None))
                 continue
-            follows = world.follows(allowed)
+            follows: Hashable = world.follows(allowed)
+            if also:
+                each = [self.held(world, meant, case, means, pair) for pair in also]
+                follows = ("pairs", tuple(None if one is None else world.follows(one) for one in each))
             echoed: dict[str, bool | None] = {}
             for key, hit in like.items():
                 if hit is not None and hit[0] in meant:
@@ -389,44 +516,32 @@ class Reasoner:
                 out.append(((("reading", reading), ("says", (reading, follows, key)), part, *joins), option))
         return out
 
-    def propose(self, case: Case) -> list[tuple[Way, Hashable]]:
+    def propose(self, case: Case | Laid | Listed) -> list[tuple[Way, Hashable]]:
         """Every reading offered for the case with, for each answer offered, the way that gives it: the reading
         and the tie of what follows under it to that answer. A reading under which the lines cannot hold gives
-        no answer."""
+        no answer. A question laid out is given its ways by ``arranged``, one whose answers are lists by
+        ``listed``."""
+        if isinstance(case, Listed):
+            if case not in self._proposed:
+                self._proposed[case] = listings(case, self.arranger.layouts)
+            return self._proposed[case]
+        if isinstance(case, Laid):
+            if case not in self._proposed:
+                if self._laid is None:
+                    self._laid = [found for found in (laid(question, self.frames.split, self.simple()) for question in self.read_) if found is not None]
+                    self.arranger.take(self._laid)
+                self._proposed[case] = self.arranger.ways(case)
+            return self._proposed[case]
         if case not in self._proposed:
             kinds = sorted({frame for _, frame, _ in case[0]})
-            self._proposed[case] = [way for offered in self.readings(kinds) for way in self.shown(case, offered)]
+            ways = [way for offered in self.readings(kinds) for way in self.shown(case, offered)]
+            sifted = self.left().get(kinds[0]) if kinds else None
+            if len(kinds) > 1 and not (sifted is not None and all(frame in sifted[0][1] for frame in kinds)):
+                for frame in kinds:
+                    alone = self.alone(case, frame)
+                    ways += [way for offered in self.apart(frame) for way in self.shown(alone, offered)]
+            self._proposed[case] = ways
         return self._proposed[case]
-
-    def made(self, part: Part) -> tuple[Hashable, ...]:
-        """A reading is made of its world, each frame's meaning and what each lone word does (``turns``); a tie
-        of the world, what follows and the answer; the echo of an answer naming a thing of what it says,
-        whatever the frame."""
-        if part[0] == "reading":
-            name, meant = part[1]  # type: ignore[misc]
-            return (("world", name), *self.turns(meant), *(("means", name, frame, meaning) for frame, meaning in meant))
-        if part[0] == "named":
-            return (("names", None if part[1] is None else part[1][1]),)  # type: ignore[index]
-        if part[0] != "says":
-            return ()
-        (name, _), follows, key = part[1]  # type: ignore[misc]
-        return (("ties", name, follows, key),)
-
-    @staticmethod
-    def turns(meant: Sequence[tuple[str, Meaning]]) -> list[Hashable]:
-        """For each word that stands alone on an axis of these frames beside an axis of two rivals: whether a
-        frame with the word means what the frame with the other rival means without it. The piece names the
-        word, so what a word was found to do is there wherever the word is met again."""
-        given = dict(meant)
-        found = axes(list(given)) if len(given) > 2 else []
-        pairs = [axis for axis in found if len(axis) == 2 and NONE not in axis]
-        out: list[Hashable] = []
-        for lone in (axis for axis in found if len(axis) == 2 and axis[1] == NONE):
-            for first, second in pairs:
-                at = {(on((first, second), frame), on(lone, frame)): meaning for frame, meaning in given.items()}
-                if len(at) == 4 == len(given):
-                    out.append(("turns", lone[0], at[first, lone[0]] == at[second, NONE] and at[second, lone[0]] == at[first, NONE]))
-        return out
 
     def tree(self, question: Question) -> Node | None:
         """The sentence asking as a joining of statements (``joined``), or ``None`` where it is none."""
@@ -478,20 +593,26 @@ class Reasoner:
         for question, _ in shown:
             self.read(question)
         self.taught.extend(shown)
-        self._left = None
+        self._left = self._said = None
         self._proposed.clear()
         self._like.clear()
         self._offered.clear()
         self.learner = self._learner()
-        plain = [(question, answer) for question, answer in self.taught if self.tree(question) is None]
-        reached = self.learner.learn([(self.case(question), answer) for question, answer in plain])
+        plain = [(self.met(question), answer) for question, answer in self.taught if self.tree(question) is None]
+        self.arranger.tell((case, answer) for case, answer in plain if isinstance(case, Laid))
+        reached = self.learner.learn(plain)
+        self.weigher.learn(self.taught)
         joined = [(question, answer) for question, answer in self.taught if self.tree(question) is not None]
         return reached + self.joins.fit([(self.tree(question), self.settling(question), answer) for question, answer in joined], modes=2)  # type: ignore[misc]
 
     def says(self, question: Question) -> str | None:
-        """The answer with the most belief behind it, or ``None`` where no reading gives one."""
+        """The answer with the most belief behind it; where no reading gives one, the answer whose look weighs
+        most (``marks``); ``None`` where nothing was learned either way."""
         tree = self.tree(question)
         if tree is not None:
             return self.joins.says(tree, self.settling(question))
-        said = self.learner.says(self.case(question))
-        return said if isinstance(said, str) else None
+        case = self.met(question)
+        if isinstance(case, Listed) and not tells(self.propose(case), len(case.options)):
+            return self.weigher.says(question)
+        said = self.learner.says(case)
+        return said if isinstance(said, str) else self.weigher.says(question)

@@ -143,14 +143,16 @@ def test_lines_that_make_rings_leave_the_world_they_were_written_of_before_any_a
     assert ("ranks", {"_ tops _": ("under", True, True), "_ sits under _": ("under", False, True)}) in left
 
 
-def test_a_kind_of_question_never_answered_is_answered_from_its_lines_and_what_another_kind_taught() -> None:
+def test_a_kind_of_question_never_answered_is_answered_from_its_lines_and_another_kind_taught_takes_nothing_away() -> None:
+    """Before any answer a reading favours the one answer it sets apart from the others (core §82.22), which
+    is enough here; what another kind of question then teaches must leave that standing."""
     rng, reasoner = Random(5), Reasoner()
     new = [ringed(rng, "marks") for _ in range(60)]
     for asked, _ in new:
         reasoner.read(asked)
     alone = sum(reasoner.says(asked) == answer for asked, answer in new)
     reasoner.learn([ringed(rng, "rows") for _ in range(20)])
-    assert sum(reasoner.says(asked) == answer for asked, answer in new) >= max(40, alone + 20)
+    assert min(alone, sum(reasoner.says(asked) == answer for asked, answer in new)) >= 54
 
 
 def test_lines_that_make_no_ring_are_not_sifted() -> None:

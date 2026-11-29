@@ -95,6 +95,74 @@ part of its own kind that names the frame it is said of. An echo that says the s
 be trusted is learned and stays with the reasoner, as does which worlds tend to hold, so a kind of question
 never answered can be answered from its lines and what another kind taught. One reasoner holds all of it.
 
+The ways one reading gives are one expert to the learner (core §82.22): the reading and any joining are its
+leading parts, the tie and the echo say what it answers. A reading has its belief to give and no more; it gives
+it to the answers in the proportion its tie and echo set, so a reading that goes with every answer is credited
+by the share it gave the right one, and readings that agree all count.
+
+## Frames read apart, and two pairs asked
+
+A question whose frames were not sifted and that shows several frames is offered, besides the readings of all
+its frames in one world, the readings of each frame's lines alone: respects that have nothing to do with each
+other (wider, taller, fuller) need no world that holds them together. Such readings are kept one for each way of
+behaving on the cases read, and narrowed by the answers like the others.
+
+A sentence asking that shows four things asks about two pairs. What follows for each pair is worked out apart,
+and the answer is tied to the two outcomes together; for outcomes never met together, to whether they are alike.
+
+## Things arranged
+
+`arranged` answers questions about things set out in places: a row, or two or three groups. A question is laid
+out when some answer offered is a statement of other things than the two asked about. The things are those the
+question shows, as many places as things in a row; every arrangement is tried. A frame of two things may mean
+before, after, just before, just after, beside, in one group, in different groups, or the denial of one of
+these; a frame of one thing a place counted from either end, a group, or the denial. A line may count ("exactly
+one of a, b, c is first": exactly, at most or at least, nought to three) or join two statements in one of the
+fourteen ways that say something. The sentence asking wants the one answer that must hold, need not, could, or
+cannot. Which of all these a frame, a counting word, a joining word and a sentence asking mean is learned from
+answers: meanings under which the lines of the questions read leave no arrangement go first; then those that,
+with every meaning still allowed for the other frames, explain the answers least often (within two standard
+errors of the best); a layout that explains fewer questions with a frame than another is dropped for it; and
+what is left is weighed by the core's `Signed`, a part for each frame. A row read from its other end, or groups
+called by each other's names, answer alike, so one frame fixes which is which.
+
+The meaning of a frame is made of pieces, one for each of its words, so a frame not yet answered about starts
+from what its words meant in other frames: taught "a zib b", the reasoner reads "a zib mo b" as the same until
+answers say otherwise.
+
+A frame shown by fewer than three of the questions read, or by under one in five hundred of them (`rare`), is
+left out, in lines and in what is laid out: it teaches nothing and its readings cost as much as any.
+
+## Answers that list the things
+
+Where every answer offered lists things set apart by commas, an answer is itself an arrangement: the things in
+a row in the order listed, and the group of the things listed. `listed` then tries nothing. A line showing one
+or two of the things listed holds in an answer's arrangement or fails there, and each line is read by itself:
+a way of answering is what the line's frame means and whether the line holds, offered for every answer of
+which that is so. The core shares the belief in a meaning among the answers it gives, so a meaning holding in
+every answer favours none, and under right meanings the answer that keeps every line has every line's share.
+A frame's meaning is made of its words' pieces, as above, so a sentence met once is read by what its words
+meant in other sentences. Whether the sentence asking wants the answer that keeps the lines or the one that
+fails one is learned under its words. A meaning with "holds" and its opposite with "fails" are offered for
+the same answers; before any answer a line is taken to hold in the answer wanted, two to one.
+
+On made-up words (three lines true of a hidden order of five, four orders listed) 60 of 60 asked after 40
+taught, for both askings; with a word more in every frame asked about, 47 to 57 of 60 against 13 to 25
+untaught. On ordinary prose it reads a line only loosely: a word comes to stand for the strict meaning
+("just before") as readily as for the loose one ("before"), since credit is shared question by question.
+
+## Answers weighed
+
+Where no reading gives an answer, `marks.Weigher` picks by the look of the answers, learned from the answered
+questions: eleven measured marks (length in letters and words, the share of an answer's words that the question
+holds, also counted by rarity, by the last line and by the sentence asking, words it does not hold, likeness to
+the other answers, its number among theirs) and the three hundred commonest words of the answers, each mark
+measured against the other answers of the same question. The weights are those under which the right answers
+are likeliest among the answers offered. Questions that offer one same answer, word for word, in a hundred
+questions or more are a family with weights of their own, held back toward the weights of all. Further marks
+may be passed in (`Reasoner(marks=...)`); they are weighed like the rest. The weights are a second store beside
+the learner's parts.
+
 ## Pages
 
 `pictures` reads a page of pixels into the same sentences. The commonest colour is paper and what differs is
@@ -116,5 +184,16 @@ for the sifting to speak; leave-one-out and odds of twenty as the test of a fall
 mark and a row, the three respects in which things are compared and the tenth, and that the things are what is
 asked about; and the reasoner. The three worlds written out are used only where neither the sifting nor the
 axes give a reading; `Reasoner(kept={})` does without them. Where the sifting is wrong and speaks, answers
-cannot overrule it. A question asking about two pairs at once is not read. A page of text is read into words
-only within one size of type.
+cannot overrule it. A page of text is read into words only within one size of type.
+
+For things arranged: the two layouts and the relations of places listed above; the four things a sentence
+asking may want; the three ways of counting and the fourteen joinings; that the things are those the question
+shows; the renaming of places under which a layout answers alike; the bar of three questions, and of one in
+five hundred, for a frame. For
+the weigher: its eleven measured marks, the three hundred words, and the rule and size of a family. For
+answers that list the things: that commas set things apart, that a list shows a row by its order and a group
+by what it lists, that a thing stands in a line as it is written in the answers, and that a line is taken to
+hold in the answer wanted two to one before any answer. Which parts of a way lead, in the core's sense: all
+but the tie, the echo and the naming; so before any answer a reading favours the one answer it sets apart.
+Sentences of ordinary prose are read only where the answers list the things, and there only by single words;
+elsewhere a frame is a whole sentence less its things, and a sentence met once teaches nothing.

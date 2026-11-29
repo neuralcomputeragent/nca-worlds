@@ -9,7 +9,6 @@ one relation, said or denied, one way round or the other. Nothing here knows wha
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from itertools import product
 
 Meaning = tuple[str, bool, bool]
 Line = tuple[Hashable, int, Hashable]
@@ -22,18 +21,24 @@ class World:
         self.name = name
         tests = list(relations.values())
 
-        def kind(a: object, b: object) -> tuple[bool, ...]:
-            return tuple(test(a, b) for test in tests) + tuple(test(b, a) for test in tests)
-
-        self.kinds = sorted({kind(a, b) for a in values for b in values})
+        held = [[tuple(test(a, b) for test in tests) for b in values] for a in values]
+        size = range(len(values))
+        of = [[held[i][j] + held[j][i] for j in size] for i in size]
+        self.kinds = sorted({one for row in of for one in row})
         at = {one: 1 << n for n, one in enumerate(self.kinds)}
         self.all = (1 << len(self.kinds)) - 1
         turned = {one: at[one[len(tests):] + one[:len(tests)]] for one in self.kinds}
         self.turn = [sum(turned[one] for n, one in enumerate(self.kinds) if mask >> n & 1) for mask in range(self.all + 1)]
         self.pair = [[0] * len(self.kinds) for _ in self.kinds]
         place = {one: n for n, one in enumerate(self.kinds)}
-        for a, b, c in product(values, repeat=3):
-            self.pair[place[kind(a, b)]][place[kind(b, c)]] |= at[kind(a, c)]
+        where = [[place[one] for one in row] for row in of]
+        bit = [[1 << one for one in row] for row in where]
+        for i in size:
+            first, onward = where[i], bit[i]
+            for j in size:
+                into, second = self.pair[first[j]], where[j]
+                for k in size:
+                    into[second[k]] |= onward[k]
         self.meanings: dict[Meaning, int] = {}
         for n, relation in enumerate(relations):
             for back in (False, True):

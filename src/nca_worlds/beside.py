@@ -18,6 +18,7 @@ is read as an axis of the same form already read is, word for word in order: whi
 from __future__ import annotations
 
 from collections.abc import Hashable, Mapping, Sequence
+from functools import lru_cache
 from itertools import product
 
 from .frames import words
@@ -52,6 +53,7 @@ def axes(frames: Sequence[str]) -> list[tuple[str, ...]]:
     return out
 
 
+@lru_cache(maxsize=1 << 18)
 def on(axis: Sequence[str], sentence: str) -> str:
     """What a frame, or an answer, shows on an axis; ``NONE`` where it shows nothing the axis has."""
     mine = {word for one in axis for word in one.split()}
@@ -172,7 +174,8 @@ def fitted(frames: Sequence[str], kept: Mapping[str, World], answered: Sequence[
             count = min(count, len(answered))
             got = [read(axis, world, lined, answered[:count], seen) for world, lined in live]
             marks = [0 if one is None else alone(one[1]) for one in got]
-            keep = [n for n, mark in enumerate(marks) if mark and mark >= 0.9 * max(marks)]
+            top = max(marks)
+            keep = [n for n, mark in enumerate(marks) if mark and mark >= 0.9 * top]
             if count == len(answered) or len(keep) <= wide:
                 for n in sorted(keep, key=lambda n: -marks[n])[:wide]:
                     full = read(axis, live[n][0], live[n][1], answered, seen)
