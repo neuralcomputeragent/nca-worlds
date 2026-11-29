@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nca-worlds"
-version = "0.3.0"
+version = "0.4.0"
 license = "0BSD"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["nca>=0.1.6"]
-description = "Sentences read into things and frames from text alone; small worlds found, sifted by the sentences before any answer, and what follows worked out in them; what a frame means is learned from answers"
+dependencies = ["nca>=0.1.6", "numpy>=1.24"]
+description = "Sentences read into things and frames from text alone or from the marks of a page; small worlds found, sifted by the sentences before any answer, and what follows worked out in them; what a frame means is learned from answers"
 
 [project.entry-points."nca.packages"]
 "nca.worlds" = "nca_worlds:contribute"

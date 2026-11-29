@@ -1,9 +1,9 @@
 # nca-worlds
 
-Sentences read into things and frames from text alone, and what follows from them worked out in small worlds, as
-an expert for the Elisa agent. What a frame means is learned from questions shown with their answers, on the
-core's `nca.learning.signs.Signed` (theory chapter 82). No meaning of any word, no rule of any puzzle and no data
-set is in the distribution.
+Sentences read into things and frames from text alone, or from the marks of a page, and what follows from them
+worked out in small worlds, as an expert for the Elisa agent. What a frame means is learned from questions shown
+with their answers, on the core's `nca.learning.signs.Signed` (theory chapter 82). No meaning of any word, no
+rule of any puzzle and no data set is in the distribution.
 
 ## Questions
 
@@ -74,17 +74,40 @@ it means, and which answer goes with true, false and open, are fitted to the ans
 
 `reasoner.Reasoner` offers, for a question, the readings the sifting left for its frames, each one part over all
 the frames said together; where the sifting says nothing, the reading by axes fitted to the answers so far; and
-failing that every reading of the question's frames in the worlds written out. Under a reading the world says
-which meanings hold of the two things asked about, and the reading's own table ties that to an answer. Which
-reading holds and what its table says are learned from answers on the core's `Signed`. A tie is also made of
-whether it agrees with the echo: an answer worded like a frame is right when that frame's meaning follows. How
-far the echo is to be trusted is learned and stays with the reasoner, so a kind of question never answered can
-be answered from its lines and what another kind taught. One reasoner holds all of it.
+failing that every reading of the question's frames in the worlds written out, or in every found world where
+none is written out and they offer no more than `most` readings in all. Of those last, the ones kept are those
+under which the lines read fail to hold least often, that can give as many outcomes as answers are offered, and,
+once some such questions are answered, that foretell each answer best from the others. Under a reading the world
+says which meanings hold of the two things asked about, and the reading's own table ties that to an answer.
+Which reading holds and what its table says are learned from answers on the core's `Signed`.
+
+A way of answering has a third part, the echo: an answer worded like a frame is right when that frame's meaning
+follows. An answer that only names one of the two things asked about is taken as the line most like the
+sentence asking with that thing first (once for each line frame where none is more like), and that echo is a
+part of its own kind. An echo that says the same of every answer offered says nothing. How far each echo is to
+be trusted is learned and stays with the reasoner, as does which worlds tend to hold, so a kind of question
+never answered can be answered from its lines and what another kind taught. One reasoner holds all of it.
+
+## Pages
+
+`pictures` reads a page of pixels into the same sentences. The commonest colour is paper and what differs is
+ink; ink that touches is a piece, pieces close on a row are one mark (the letters of a word), a piece mostly
+empty inside is a border and left out. A mark is named by its hue and the ink of its pieces, and two marks of one
+page whose pieces, each laid on a six by six grid, differ little share a name whatever their size (not two of
+one row unless their ink is the very same). `rows` gives the rows of names; nothing knows what any mark is.
+`question` makes a question of a page. Where rows state relations (two things and a frame), they are the lines,
+the row whose frame is said least asks, and its two things are the answers offered. Where nothing is stated,
+`compared` sets the page's things against each other in width, height and ink and writes a line where one has
+over a tenth more; the things, from the left, are asked about and offered. Which words are things is read by
+`frames.Frames` from the pages alone, and a thing of one page is no thing of another.
 
 ## What is given
 
-The form of a world and of a meaning; the builders `row` and `bound`; the echo as a piece a tie may be made of;
-brackets as grouping; the least number of rings for the sifting to speak; and the reasoner. The three worlds
-written out are used only where neither the sifting nor the axes give a reading; `Reasoner(kept={})` does
-without them. Where the sifting is wrong and speaks, answers cannot overrule it. A question asking about two
-pairs at once is not read.
+The form of a world and of a meaning; the builders `row` and `bound`; the echo as a part of a way, and that an
+answer naming a thing stands for a line with that thing first; brackets as grouping; the least number of rings
+for the sifting to speak; leave-one-out as the test of a fallback reading; on a page, what is ink, a piece, a
+mark and a row, the three respects in which things are compared and the tenth, and that the things are what is
+asked about; and the reasoner. The three worlds written out are used only where neither the sifting nor the
+axes give a reading; `Reasoner(kept={})` does without them. Where the sifting is wrong and speaks, answers
+cannot overrule it. A question asking about two pairs at once is not read. A page of text is read into words
+only within one size of type.
