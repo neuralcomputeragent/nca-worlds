@@ -39,7 +39,8 @@ from .sift import Reading, apart, left
 from .worlds import Meaning, World, worlds
 
 Question = tuple[tuple[str, ...], str, tuple[str, ...]]
-Case = tuple[tuple[tuple[str, str, str], ...], tuple[str, str], tuple[tuple[str, str], ...]]
+Statement = tuple[str, str, str]
+Case = tuple[tuple[Statement, ...], tuple[str, str], tuple[tuple[str, str], ...], tuple[tuple[str, Statement, Statement], ...]]
 
 
 @cache
@@ -74,6 +75,7 @@ class Reasoner:
         self._like: dict[Case, dict[str, tuple[str, bool] | None]] = {}
         self._offered: dict[tuple[str, ...], list[tuple[str, dict[str, Meaning]]]] = {}
         self._cases: list[Case] | None = None
+        self._plain: set[str] | None = None
         self._left: dict[str, list[Reading] | None] | None = None
         self._frames: list[str] = []
         self._seen: set[Question] = set()
@@ -97,18 +99,27 @@ class Reasoner:
         self._like.clear()
         self._offered.clear()
         self._trees.clear()
-        self._cases = None
+        self._cases = self._plain = None
 
     def case(self, question: Question) -> Case:
         """A question as lines of thing, frame, thing; the two things asked about; and each answer with the frame
-        it is written in. A line that does not show two things is left out. An answer that only names one of
+        it is written in; and the lines that join two statements, each as the words around them and the two
+        statements, where both are written like lines of two things met in the questions read. Any other line
+        that does not show two things is left out. An answer that only names one of
         the two things asked about is written with the frame of the lines most like the sentence asking and
         ``=``, ``turned`` where it names the second; where several frames are as like, once with each."""
-        lines = []
+        lines, joined = [], []
         for line in question[0]:
             things, frame = self.frames.split(line)
             if len(things) == 2:
                 lines.append((things[0], frame, things[1]))
+            elif len(things) == 4:
+                said = frame.split()
+                at = [n for n, word in enumerate(said) if word == "_"]
+                first, second = " ".join(said[at[0]:at[1] + 1]), " ".join(said[at[2]:at[3] + 1])
+                if first in self.plain() and second in self.plain():
+                    around = " ".join([*said[:at[0]], "_", *said[at[1] + 1:at[2]], "_", *said[at[3] + 1:]])
+                    joined.append((around, (things[0], first, things[1]), (things[2], second, things[3])))
         asked = self.frames.split(question[1])[0]
         pair = (asked[0], asked[-1]) if asked else ("", "")
         options = []
@@ -122,9 +133,45 @@ class Reasoner:
                                for like in sorted(said) if len(asking & set(words(like))) == most)
             else:
                 options.append((option, frame if things in ((), pair) else frame + " turned"))
-        case = (tuple(lines), pair, tuple(options))
+        case = (tuple(lines), pair, tuple(options), tuple(joined))
         self._signs[case] = frozenset(words(" ".join((*question[0], question[1]))))
         return case
+
+    def plain(self) -> set[str]:
+        """The frames of the lines of two things in the questions read."""
+        if self._plain is None:
+            self._plain = set()
+            for question in self.read_:
+                for line in question[0]:
+                    things, frame = self.frames.split(line)
+                    if len(things) == 2:
+                        self._plain.add(frame)
+        return self._plain
+
+    def held(self, world: World, meant: dict[str, Meaning], case: Case, means: tuple[tuple[str, int], ...] = ()) -> int | None:
+        """What a case's lines allow of the two things asked about under a reading. A line joining two
+        statements holds in each way of the two being true or not that its joining allows: ``means`` gives,
+        for the words around, a way numbered as in ``joined``; what is allowed is whatever some such way
+        allows. Without ``means`` the lines that join are left out."""
+        lines, asked, _, joined = case
+        base = [(a, world.meanings[meant[frame]], b) for a, frame, b in lines]
+        ways = dict(means)
+        mine = [one for one in joined if one[0] in ways and one[1][1] in meant and one[2][1] in meant]
+        if not mine:
+            return world.allowed(base, asked)
+        out = None
+        for bits in product(range(4), repeat=len(mine)):
+            if not all(ways[around] >> bit & 1 for (around, _, _), bit in zip(mine, bits, strict=True)):
+                continue
+            more = []
+            for (_, first, second), bit in zip(mine, bits, strict=True):
+                for n, (a, frame, b) in enumerate((first, second)):
+                    mask = world.meanings[meant[frame]]
+                    more.append((a, mask if bit >> n & 1 else world.all & ~mask, b))
+            got = world.allowed(base + more, asked)
+            if got is not None:
+                out = got if out is None else out | got
+        return out
 
     def sifted(self) -> list[tuple[list[str], list[Reading] | None]]:
         """The frames said together, group by group, each with the readings the questions read leave for it, or
@@ -172,7 +219,7 @@ class Reasoner:
         mine = set(frames)
         answered = []
         for question, answer in self.taught:
-            lines, asked, _ = self.case(question)
+            lines, asked, _, _ = self.case(question)
             if lines and all(frame in mine for _, frame, _ in lines):
                 answered.append((lines, asked, question[2], answer))
         if not answered:
@@ -193,7 +240,7 @@ class Reasoner:
             return True
         name, meant = reading
         world, seen, needed = self.every[name], set(), min(len({option for option, _ in case[2]}) for case in cases)
-        for lines, asked, _ in cases[:most]:
+        for lines, asked, _, _ in cases[:most]:
             if all(frame in meant for _, frame, _ in lines):
                 allowed = world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
                 seen.add(None if allowed is None else world.follows(allowed))
@@ -246,7 +293,7 @@ class Reasoner:
         name, meant = reading
         world = self.every[name]
         return sum(world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked) is None
-                   for lines, asked, _ in cases[:most] if asked[0] != asked[1])
+                   for lines, asked, _, _ in cases[:most] if asked[0] != asked[1])
 
     def foretells(self, reading: Reading, told: Sequence[tuple[Case, str]]) -> float:
         """The log of the chance a reading gives the answers of answered questions, each from the others, by
@@ -294,8 +341,10 @@ class Reasoner:
     def shown(self, case: Case, offered: Reading) -> list[tuple[Way, Hashable]]:
         """The ways one reading gives for a case, one for each answer offered and way of writing it; a reading
         under which the lines cannot hold gives one way and no answer. The third part of a way is what the
-        echo says: in an answer that names a thing, of which line frame it is said."""
-        lines, asked, options = case
+        echo says: in an answer that names a thing, of which line frame it is said. Where lines of the case
+        join two statements, the ways are given once for every way the words around them may join, and that
+        way is a fourth part."""
+        lines, asked, options, joined = case
         name, meant = offered
         if case not in self._like:
             found: dict[str, tuple[str, bool] | None] = {}
@@ -311,27 +360,33 @@ class Reasoner:
         like = self._like[case]
         world = self.built.get(name) or self.every[name]
         reading = (name, tuple(sorted(meant.items())))
-        allowed = world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
-        if allowed is None:
-            return [((("reading", reading), ("says", (reading, "cannot hold", ""))), None)]
-        follows = world.follows(allowed)
-        echoed: dict[str, bool | None] = {}
-        for key, hit in like.items():
-            if hit is not None and hit[0] in meant:
-                echoed[key] = world.said(allowed, world.meanings[meant[hit[0]]], hit[1])
-            elif hit is not None:
-                echoed[key] = None
-        rest = None if None in echoed.values() else not any(echoed.values())
-        if len(echoed) == len(like) and len(set(echoed.values())) == 1:
-            echoed = dict.fromkeys(echoed)
+        around = sorted({one[0] for one in joined if one[1][1] in meant and one[2][1] in meant}) if name not in self.built else []
         out: list[tuple[Way, Hashable]] = []
-        for option, key in options:
-            agrees = echoed.get(key, rest)
-            if " =" in key:
-                part: Part = ("named", None if agrees is None else (key.removesuffix(" turned")[:-2], agrees))
-            else:
-                part = ("echo", agrees)
-            out.append(((("reading", reading), ("says", (reading, follows, key)), part), option))
+        for given in product(range(16), repeat=len(around)):
+            means = tuple(zip(around, given, strict=True))
+            joins: tuple[Part, ...] = (("joins", means),) if means else ()
+            allowed = self.held(world, meant, case, means) if means else world.allowed(
+                [(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
+            if allowed is None:
+                out.append(((("reading", reading), ("says", (reading, "cannot hold", "")), *joins), None))
+                continue
+            follows = world.follows(allowed)
+            echoed: dict[str, bool | None] = {}
+            for key, hit in like.items():
+                if hit is not None and hit[0] in meant:
+                    echoed[key] = world.said(allowed, world.meanings[meant[hit[0]]], hit[1])
+                elif hit is not None:
+                    echoed[key] = None
+            rest = None if None in echoed.values() else not any(echoed.values())
+            if len(echoed) == len(like) and len(set(echoed.values())) == 1:
+                echoed = dict.fromkeys(echoed)
+            for option, key in options:
+                agrees = echoed.get(key, rest)
+                if " =" in key:
+                    part: Part = ("named", None if agrees is None else (key.removesuffix(" turned")[:-2], agrees))
+                else:
+                    part = ("echo", agrees)
+                out.append(((("reading", reading), ("says", (reading, follows, key)), part, *joins), option))
         return out
 
     def propose(self, case: Case) -> list[tuple[Way, Hashable]]:

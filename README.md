@@ -83,6 +83,11 @@ times less likely than under the best; a reading is judged by the one way of tel
 says which meanings hold of the two things asked about, and the reading's own table ties that to an answer.
 Which reading holds and what its table says are learned from answers on the core's `Signed`.
 
+A line may join two statements, each written like a line of two things, with words around them ("if ... then
+..."). Such a line holds in some of the four ways its two statements may be true or not; which, is one of
+sixteen joinings and is learned from answers as a part of a way of answering. What the lines then allow of
+the two things asked about is whatever some permitted way allows. Nothing is told of any joining word.
+
 A way of answering has a third part, the echo: an answer worded like a frame is right when that frame's meaning
 follows. An answer that only names one of the two things asked about is taken as the line most like the
 sentence asking with that thing first (once for each line frame where none is more like), and that echo is a
