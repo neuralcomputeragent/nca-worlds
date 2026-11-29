@@ -94,3 +94,67 @@ def test_the_expert_answers_questions_given_as_text() -> None:
     assert sum(given == answer for given, (_, answer) in zip(said, asked, strict=True)) >= 16
     assert question(text(*asked[0])) == asked[0]
     assert contribute(Store()) is not None
+
+
+def ringed(rng: Random, kind: str) -> tuple[Question, str]:
+    """Six lines between pairs of five things drawn at random, so that lines make rings, true of a hidden row
+    (``rows``) or of a hidden mark on each thing (``marks``); the answers offered are worded like the lines."""
+    things: list[str] = []
+    while len(things) < 5:
+        made = name(rng)
+        if made not in things:
+            things.append(made)
+    world = WORLDS["ranks" if kind == "rows" else "marks"]
+    if kind == "rows":
+        hidden = dict(zip(things, rng.sample(range(5), 5), strict=True))
+        frames = {"tops": ("under", True, True), "sits under": ("under", False, True)}
+        true = {"tops": lambda a, b: hidden[a] > hidden[b], "sits under": lambda a, b: hidden[a] < hidden[b]}
+    else:
+        hidden = {thing: rng.randrange(2) for thing in things}
+        frames = {"matches": ("same", False, True), "differs from": ("same", False, False)}
+        true = {"matches": lambda a, b: hidden[a] == hidden[b], "differs from": lambda a, b: hidden[a] != hidden[b]}
+    lines, told = [], []
+    for _ in range(6):
+        a, b = rng.sample(things[:4] if rng.random() < 0.8 else things, 2)
+        frame = next(one for one in rng.sample(list(frames), 2) if true[one](a, b))
+        lines.append(f"{a} {frame} {b}")
+        told.append((a, world.meanings[frames[frame]], b))
+    a, b = rng.sample(things, 2)
+    allowed = world.allowed(told, (a, b)) or 0
+    answer = next((frame for frame in frames if allowed & ~world.meanings[frames[frame]] == 0), "not told")
+    first, second = list(frames)
+    return (tuple(lines), f"which of {a} and {b}", (first, second, "not told")), answer
+
+
+def test_the_worlds_found_have_the_written_marks_and_ranks_among_them() -> None:
+    from nca_worlds.found import found, shape
+
+    shapes = {shape(world) for world in found().values()}
+    assert len(shapes) == 29 and shape(WORLDS["marks"]) in shapes and shape(WORLDS["ranks"]) in shapes
+    assert len(found(known=(WORLDS["marks"], WORLDS["ranks"]))) == 27
+
+
+def test_lines_that_make_rings_leave_the_world_they_were_written_of_before_any_answer() -> None:
+    rng, reasoner = Random(4), Reasoner()
+    for _ in range(40):
+        reasoner.read(ringed(rng, "rows")[0])
+    left = reasoner.left()["_ tops _"]
+    assert left is not None and len(left) <= 8 and "ranks" in {name for name, _ in left}
+    assert ("ranks", {"_ tops _": ("under", True, True), "_ sits under _": ("under", False, True)}) in left
+
+
+def test_a_kind_of_question_never_answered_is_answered_from_its_lines_and_what_another_kind_taught() -> None:
+    rng, reasoner = Random(5), Reasoner()
+    new = [ringed(rng, "marks") for _ in range(60)]
+    for asked, _ in new:
+        reasoner.read(asked)
+    alone = sum(reasoner.says(asked) == answer for asked, answer in new)
+    reasoner.learn([ringed(rng, "rows") for _ in range(20)])
+    assert sum(reasoner.says(asked) == answer for asked, answer in new) >= max(40, alone + 20)
+
+
+def test_lines_that_make_no_ring_are_not_sifted() -> None:
+    rng, reasoner = Random(6), Reasoner()
+    for _ in range(40):
+        reasoner.read(ranked(rng)[0])
+    assert reasoner.left()["_ outranks _"] is None

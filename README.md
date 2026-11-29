@@ -37,16 +37,35 @@ of pair there are (2, 3, 8), what two kinds of pair in a row allow of the ends, 
 things through every third until nothing changes, what a set of lines allows of two things asked about. A frame may
 mean one relation, said or denied, one way round or the other (2, 4, 6 meanings).
 
+## Worlds nobody wrote
+
+`found.found` takes every yes-or-no relation on two or three values and keeps one world for each way of
+reasoning these give: 29 of them, the marks and the ranks among them.
+
+## Before any answer
+
+`sift.left` sifts the readings (a world and a meaning for each frame) by the lines alone. Lines written of one
+arrangement hold together, so a reading under which some lines read cannot all hold is out. Of the rest, a
+reading that says little is contradicted by nothing: the agent writes questions of its own (the things and
+frames of a question between pairs drawn at random), and the fewer of these hold under a reading the more each
+real question counts for it. Readings under which the questions read could not have as many outcomes as answers
+are offered are dropped first. The sifting says nothing where fewer than five of the pieces read make a ring;
+lines without rings contradict under hardly any reading.
+
 ## Learning
 
-`reasoner.Reasoner` proposes, for a question, every reading: a world and a meaning for each frame of its lines.
-Under a reading the world says which meanings hold of the two things asked about, and the reading's own table ties
-that to an answer. Which reading holds and what its table says are learned from answers; a reading is kept whole,
-starts from what its world and its frames' meanings were worth before, and is found by the words its questions
-share, so the kind of a question is not told.
+`reasoner.Reasoner` offers, for a question, the readings the sifting left for its frames, each one part over all
+the frames said together; where the sifting says nothing it offers every reading of the question's frames in the
+three worlds written out. Under a reading the world says which meanings hold of the two things asked about, and
+the reading's own table ties that to an answer. Which reading holds and what its table says are learned from
+answers on the core's `Signed`. A tie is also made of whether it agrees with the echo: an answer worded like a
+frame is right when that frame's meaning follows. How far the echo is to be trusted is learned and stays with the
+reasoner, so a kind of question never answered can be answered from its lines and what another kind taught.
 
 ## What is given
 
-The three worlds, the form of a meaning, and the reasoner. A kind of reasoning that needs other values or
-relations (places on a plane, say) needs a world added. The readings of one question number the meanings to the
-power of its frames; a world that would offer more than `most` readings of a question is left out of it.
+The form of a world and of a meaning, the three worlds written out (used only where the sifting says nothing),
+the echo as a piece a tie may be made of, the least number of rings, and the reasoner. Only worlds of one
+relation on up to three values are found; sets and places on a plane are not among them. A question is read in
+one world; one that mixes kinds of statement is not parted. Where the sifting is wrong and speaks, answers cannot
+overrule it.

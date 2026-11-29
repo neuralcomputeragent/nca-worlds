@@ -42,6 +42,10 @@ class World:
                     if mask not in self.meanings.values():
                         self.meanings[relation, back, said] = mask
         self._then: dict[tuple[int, int], int] = {}
+        single = [1 << n for n in range(len(self.kinds))]
+        self.open = all(self.then(self.all, one) == self.all == self.then(one, self.all) for one in single)
+        self.table = ([[self.then(first, second) for second in range(self.all + 1)] for first in range(self.all + 1)]
+                      if len(self.kinds) <= 4 else None)
 
     def then(self, first: int, second: int) -> int:
         """The kinds of pair the ends may be when the first two are of these kinds and the last two of those."""
@@ -73,21 +77,28 @@ class World:
                 net[j][i] &= self.turn[mask]
                 if not net[i][j]:
                     return None
+        full, table, skip, turn = self.all, self.table, self.open, self.turn
         changed = True
         while changed:
             changed = False
             for k in range(size):
+                through = net[k]
                 for i in range(size):
-                    if i == k:
+                    first = net[i][k]
+                    if i == k or (skip and first == full):
                         continue
+                    row = net[i]
+                    onward = None if table is None else table[first]
                     for j in range(size):
-                        if j in (i, k):
+                        second = through[j]
+                        if j == i or j == k or (skip and second == full):
                             continue
-                        new = net[i][j] & self.then(net[i][k], net[k][j])
-                        if new != net[i][j]:
+                        old = row[j]
+                        new = old & (self.then(first, second) if onward is None else onward[second])
+                        if new != old:
                             if not new:
                                 return None
-                            net[i][j], net[j][i], changed = new, self.turn[new], True
+                            row[j], net[j][i], changed = new, turn[new], True
         return net[where[asked[0]]][where[asked[1]]]
 
     def follows(self, allowed: int) -> tuple[bool, ...]:
