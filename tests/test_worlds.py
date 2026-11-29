@@ -1,0 +1,96 @@
+"""The small worlds, the reader and the reasoner on made-up sentences: no puzzle of any published set is here."""
+from __future__ import annotations
+
+from random import Random
+
+from nca.objects import Store
+
+from nca_worlds import WhatFollows, contribute, question
+from nca_worlds.frames import Frames
+from nca_worlds.reasoner import Question, Reasoner
+from nca_worlds.worlds import worlds
+
+WORLDS = worlds()
+SOUNDS = ("ba", "de", "fi", "go", "hu", "ka", "le", "mi", "no", "pu", "ra", "se", "ti", "vo", "zu")
+
+
+def name(rng: Random) -> str:
+    return "".join(rng.choice(SOUNDS) for _ in range(3))
+
+
+def ranked(rng: Random) -> tuple[Question, str]:
+    """Four things in a row, told pair by pair one way or the other; two of them asked about, or one off the row."""
+    things = []
+    while len(things) < 5:
+        made = name(rng)
+        if made not in things:
+            things.append(made)
+    lines = []
+    for upper, lower in zip(things, things[1:4], strict=False):
+        lines.append(f"{upper} outranks {lower}" if rng.random() < 0.5 else f"{lower} trails {upper}")
+    lines.append(f"{things[4]} trails {things[0]}")
+    rng.shuffle(lines)
+    a, b = rng.sample(range(5), 2)
+    answer = "not told" if 4 in (a, b) and 0 not in (a, b) else "yes" if (a < b or b == 4) and a != 4 else "no"
+    return (tuple(lines), f"does {things[a]} outrank {things[b]}", ("yes", "no", "not told")), answer
+
+
+def text(asked: Question, answer: str | None = None) -> str:
+    lines = [*asked[0], "? " + asked[1], *("- " + option for option in asked[2])]
+    return "\n".join(lines + (["= " + answer] if answer is not None else []))
+
+
+def test_the_kinds_of_pair_and_the_meanings_are_worked_out_from_the_values() -> None:
+    assert [len(WORLDS[one].kinds) for one in ("marks", "ranks", "sets")] == [2, 3, 8]
+    assert [len(WORLDS[one].meanings) for one in ("marks", "ranks", "sets")] == [2, 4, 6]
+
+
+def test_what_follows_in_ranks_is_carried_along_a_row_and_is_open_off_it() -> None:
+    world = WORLDS["ranks"]
+    under, not_under = world.meanings["under", False, True], world.meanings["under", False, False]
+    names = list(world.meanings)
+    follows = world.follows(world.allowed([("a", under, "b"), ("b", under, "c")], ("a", "c")) or 0)
+    assert follows[names.index(("under", False, True))] and not follows[names.index(("under", True, True))]
+    loose = world.follows(world.allowed([("a", not_under, "b"), ("b", under, "c")], ("a", "c")) or 0)
+    assert not any(loose[names.index(one)] for one in (("under", False, True), ("under", True, True)))
+    assert world.allowed([("a", under, "b"), ("b", under, "a")], ("a", "b")) is None
+
+
+def test_what_follows_in_sets_is_what_holds_of_every_arrangement_the_empty_one_among_them() -> None:
+    world, names = WORLDS["sets"], list(WORLDS["sets"].meanings)
+    within, apart = world.meanings["within", False, True], world.meanings["apart", False, True]
+    meet = world.meanings["apart", False, False]
+    follows = world.follows(world.allowed([("a", within, "b"), ("b", apart, "c")], ("a", "c")) or 0)
+    assert follows[names.index(("apart", False, True))]
+    weak = world.follows(world.allowed([("a", within, "b"), ("b", within, "c")], ("a", "c")) or 0)
+    assert weak[names.index(("within", False, True))] and not weak[names.index(("apart", False, False))]
+    some = world.follows(world.allowed([("a", meet, "b"), ("b", within, "c")], ("a", "c")) or 0)
+    assert some[names.index(("apart", False, False))]
+
+
+def test_the_reader_tells_names_from_the_words_of_a_frame_by_reading_alone() -> None:
+    rng, reader = Random(1), Frames()
+    for _ in range(30):
+        asked, _ = ranked(rng)
+        reader.take([*asked[0], asked[1]])
+    assert reader.split("mikale outranks zupuno") == (("mikale", "zupuno"), "_ outranks _")
+    assert reader.split("does bafigo outrank tivose") == (("bafigo", "tivose"), "does _ outrank _")
+
+
+def test_what_the_frames_mean_is_learned_from_answers_and_new_questions_are_answered() -> None:
+    rng, reasoner = Random(2), Reasoner()
+    held = [ranked(rng) for _ in range(60)]
+    for asked, _ in held:
+        reasoner.read(asked)
+    assert reasoner.learn([ranked(rng) for _ in range(30)]) == 30
+    assert sum(reasoner.says(asked) == answer for asked, answer in held) >= 54
+
+
+def test_the_expert_answers_questions_given_as_text() -> None:
+    rng = Random(3)
+    shown = "\n\n".join(text(*ranked(rng)) for _ in range(30))
+    asked = [ranked(rng) for _ in range(20)]
+    said = WhatFollows().invoke(shown, tuple(text(one) for one, _ in asked))
+    assert sum(given == answer for given, (_, answer) in zip(said, asked, strict=True)) >= 16
+    assert question(text(*asked[0])) == asked[0]
+    assert contribute(Store()) is not None
