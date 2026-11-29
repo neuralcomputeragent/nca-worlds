@@ -17,8 +17,8 @@ part, the echo: that an answer worded like a frame read is right when that frame
 things asked about, and an answer worded like no frame when none of those do; where the reading gives that
 frame no meaning, or the echo would say the same of every answer offered, it says nothing. An answer that only
 names one of the two things is taken as the line most like the sentence asking with that thing first, and that
-echo is a part of its own kind. How far an echo is to be trusted is learned like any part, so what one kind of
-question taught is there for the next.
+echo is a part of its own kind that names the frame it is said of, starting from what naming did before. How far
+an echo is to be trusted is learned like any part, so what one kind of question taught is there for the next.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from functools import cache
 from itertools import product
-from math import sqrt
+from math import log, prod, sqrt
 from random import Random
 
 from nca.learning.signs import Part, Signed, Way
@@ -54,12 +54,13 @@ class Reasoner:
     world may offer, where the questions read did not sift them, before it is left out of that question; ``kept``
     are the worlds written out, the three of ``worlds()`` unless given; ``tried`` are the worlds the sifting
     tries besides, every one ``found`` gives unless given; ``sample`` is how many pieces of the questions read
-    one sifting looks at, at most.
+    one sifting looks at, at most; ``odds`` is how many times less likely than under the best reading the answers
+    so far may be under a reading still offered where the questions read did not sift.
     """
 
     def __init__(self, hold: float = 5.0, most: int = 3000, kept: dict[str, World] | None = None,
-                 tried: dict[str, World] | None = None, sample: int = 400, seed: int = 0) -> None:
-        self.frames, self.most, self.sample, self.seed = Frames(), most, sample, seed
+                 tried: dict[str, World] | None = None, sample: int = 400, seed: int = 0, odds: float = 20.0) -> None:
+        self.frames, self.most, self.sample, self.seed, self.odds = Frames(), most, sample, seed, odds
         self.worlds = worlds() if kept is None else kept
         self.every = {**(found(known=tuple(self.worlds.values())) if tried is None else tried), **self.worlds}
         self.built: dict[str, Beside] = {}
@@ -70,6 +71,7 @@ class Reasoner:
         self.hold = hold
         self._signs: dict[Case, frozenset[str]] = {}
         self._proposed: dict[Case, list[tuple[Way, Hashable]]] = {}
+        self._like: dict[Case, dict[str, tuple[str, bool] | None]] = {}
         self._offered: dict[tuple[str, ...], list[tuple[str, dict[str, Meaning]]]] = {}
         self._cases: list[Case] | None = None
         self._left: dict[str, list[Reading] | None] | None = None
@@ -92,6 +94,7 @@ class Reasoner:
         self.read_.append(question)
         self._sifted = self._left = None
         self._proposed.clear()
+        self._like.clear()
         self._offered.clear()
         self._trees.clear()
         self._cases = None
@@ -206,7 +209,7 @@ class Reasoner:
         ones under which the lines of the questions read fail to hold least often (``fails``), within two
         standard errors of the least; of those, the ones under which the questions read with these frames have as many outcomes as answers offered
         (``telling``), where any has; and of those, once some of these questions are answered, the ones
-        that foretell the answers best (``foretells``), within two standard errors of the best."""
+        under which the answers are not ``odds`` times less likely than under the best (``foretells``)."""
         if not kinds:
             return []
         sifted = self.left().get(kinds[0])
@@ -231,12 +234,10 @@ class Reasoner:
             for question, answer in self.taught:
                 case = self.case(question)
                 if case in cases:
-                    told.append((case, tuple(sorted(key for option, key in case[2] if option == answer))))
-            if told and live:
+                    told.append((case, answer))
+            if len(told) > 1 and live:
                 scores = [self.foretells(reading, told) for reading in live]
-                best = max(scores)
-                band = 2 * sqrt(best * (len(told) - best) / len(told))
-                live = [reading for reading, score in zip(live, scores, strict=True) if score >= best - band]
+                live = [reading for reading, score in zip(live, scores, strict=True) if score >= max(scores) - log(self.odds)]
             self._offered[key] = live
         return self._offered[key]
 
@@ -247,72 +248,110 @@ class Reasoner:
         return sum(world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked) is None
                    for lines, asked, _ in cases[:most] if asked[0] != asked[1])
 
-    def foretells(self, reading: Reading, told: Sequence[tuple[Case, Hashable]]) -> int:
-        """How many answered questions a reading foretells from the others: the answer of each is taken to be
-        the one most of the others with the same outcome under the reading had, and none where they are
-        none or tied."""
-        name, meant = reading
-        world = self.every[name]
-        outcomes = []
-        for (lines, asked, _), _ in told:
-            allowed = world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
-            outcomes.append(None if allowed is None else world.follows(allowed))
-        met: dict[Hashable, Counter[Hashable]] = {}
-        for outcome, (_, right) in zip(outcomes, told, strict=True):
-            met.setdefault(outcome, Counter())[right] += 1
-        score = 0
-        for outcome, (_, right) in zip(outcomes, told, strict=True):
-            others = met[outcome] - Counter([right])
-            top = others.most_common(2)
-            score += bool(top) and top[0][0] == right and (len(top) == 1 or top[0][1] > top[1][1])
-        return score
+    def foretells(self, reading: Reading, told: Sequence[tuple[Case, str]]) -> float:
+        """The log of the chance a reading gives the answers of answered questions, each from the others, by
+        the one way of telling that does best. A reading tells by what follows under it, by what its echo
+        says of one frame, or by what it says of every frame together: each way of writing an answer shows a
+        mark of each kind. A mark's chance is how
+        often, in the other questions, it was the right answer's among the times it was shown, one of each
+        counted beforehand; an answer's is the product of its marks' chances over the sum for every answer
+        offered."""
+        shows: list[tuple[dict[Hashable, dict[str, list[Hashable]]], str, int]] = []
+        for case, answer in told:
+            marks: dict[Hashable, dict[str, list[Hashable]]] = {}
+            for way, option in self.shown(case, reading):
+                if isinstance(option, str):
+                    echo = way[2]
+                    kind = echo[0] if echo[0] == "echo" or echo[1] is None else (echo[0], echo[1][0])  # type: ignore[index]
+                    marks.setdefault("follows", {}).setdefault(option, []).append(way[1][1][1:])  # type: ignore[index]
+                    marks.setdefault(kind, {}).setdefault(option, []).append(echo)
+                    if kind != echo[0]:
+                        marks.setdefault(echo[0], {}).setdefault(option, []).append(echo)
+            shows.append((marks, answer, len({option for option, _ in case[2]})))
+        best = None
+        for kind in {kind for marks, _, _ in shows for kind in marks}:
+            right: Counter[Hashable] = Counter()
+            met: Counter[Hashable] = Counter()
+            for marks, answer, _ in shows:
+                for option, mine in marks.get(kind, {}).items():
+                    met.update(mine)
+                    if option == answer:
+                        right.update(mine)
+            total = 0.0
+            for marks, answer, offered in shows:
+                mine = marks.get(kind, {})
+                if answer not in mine:
+                    total -= log(offered)
+                    continue
+                own = Counter(mark for one in mine.values() for mark in one)
+                held = Counter(mine[answer])
+                chance = {option: prod((right[mark] - held[mark] * (option == answer) + 1) / (met[mark] - own[mark] + 2) for mark in one)
+                          for option, one in mine.items()}
+                total += log(chance[answer] / sum(chance.values()))
+            best = total if best is None else max(best, total)
+        return -log(2) * len(told) if best is None else best
+
+    def shown(self, case: Case, offered: Reading) -> list[tuple[Way, Hashable]]:
+        """The ways one reading gives for a case, one for each answer offered and way of writing it; a reading
+        under which the lines cannot hold gives one way and no answer. The third part of a way is what the
+        echo says: in an answer that names a thing, of which line frame it is said."""
+        lines, asked, options = case
+        name, meant = offered
+        if case not in self._like:
+            found: dict[str, tuple[str, bool] | None] = {}
+            for _, key in options:
+                bare = key.removesuffix(" turned")
+                if bare.endswith(" ="):
+                    found[key] = (bare[:-2], key != bare)
+                    continue
+                near = sorted((frame for frame in self._frames if set(words(bare)) <= set(words(frame))),
+                              key=lambda frame: (len(words(frame)), frame))
+                found[key] = (near[0], key != bare) if near else None
+            self._like[case] = found
+        like = self._like[case]
+        world = self.built.get(name) or self.every[name]
+        reading = (name, tuple(sorted(meant.items())))
+        allowed = world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
+        if allowed is None:
+            return [((("reading", reading), ("says", (reading, "cannot hold", ""))), None)]
+        follows = world.follows(allowed)
+        echoed: dict[str, bool | None] = {}
+        for key, hit in like.items():
+            if hit is not None and hit[0] in meant:
+                echoed[key] = world.said(allowed, world.meanings[meant[hit[0]]], hit[1])
+            elif hit is not None:
+                echoed[key] = None
+        rest = None if None in echoed.values() else not any(echoed.values())
+        if len(echoed) == len(like) and len(set(echoed.values())) == 1:
+            echoed = dict.fromkeys(echoed)
+        out: list[tuple[Way, Hashable]] = []
+        for option, key in options:
+            agrees = echoed.get(key, rest)
+            if " =" in key:
+                part: Part = ("named", None if agrees is None else (key.removesuffix(" turned")[:-2], agrees))
+            else:
+                part = ("echo", agrees)
+            out.append(((("reading", reading), ("says", (reading, follows, key)), part), option))
+        return out
 
     def propose(self, case: Case) -> list[tuple[Way, Hashable]]:
         """Every reading offered for the case with, for each answer offered, the way that gives it: the reading
         and the tie of what follows under it to that answer. A reading under which the lines cannot hold gives
         no answer."""
         if case not in self._proposed:
-            lines, asked, options = case
-            kinds = sorted({frame for _, frame, _ in lines})
-            offered = self.readings(kinds)
-            like: dict[str, tuple[str, bool] | None] = {}
-            for _, key in options:
-                bare = key.removesuffix(" turned")
-                if bare.endswith(" ="):
-                    like[key] = (bare[:-2], key != bare)
-                    continue
-                near = sorted((frame for frame in self._frames if set(words(bare)) <= set(words(frame))),
-                              key=lambda frame: (len(words(frame)), frame))
-                like[key] = (near[0], key != bare) if near else None
-            out: list[tuple[Way, Hashable]] = []
-            for name, meant in offered:
-                world = self.built.get(name) or self.every[name]
-                reading = (name, tuple(sorted(meant.items())))
-                allowed = world.allowed([(a, world.meanings[meant[frame]], b) for a, frame, b in lines], asked)
-                if allowed is None:
-                    out.append(((("reading", reading), ("says", (reading, "cannot hold", ""))), None))
-                    continue
-                follows = world.follows(allowed)
-                echoed: dict[str, bool | None] = {}
-                for key, hit in like.items():
-                    if hit is not None and hit[0] in meant:
-                        echoed[key] = world.said(allowed, world.meanings[meant[hit[0]]], hit[1])
-                    elif hit is not None:
-                        echoed[key] = None
-                rest = None if None in echoed.values() else not any(echoed.values())
-                if len(echoed) == len(like) and len(set(echoed.values())) == 1:
-                    echoed = dict.fromkeys(echoed)
-                out.extend(((("reading", reading), ("says", (reading, follows, key)),
-                             ("named" if " =" in key else "echo", echoed.get(key, rest))), option) for option, key in options)
-            self._proposed[case] = out
+            kinds = sorted({frame for _, frame, _ in case[0]})
+            self._proposed[case] = [way for offered in self.readings(kinds) for way in self.shown(case, offered)]
         return self._proposed[case]
 
     def made(self, part: Part) -> tuple[Hashable, ...]:
         """A reading is made of its world, each frame's meaning and what each lone word does (``turns``); a tie
-        of the world, what follows and the answer."""
+        of the world, what follows and the answer; the echo of an answer naming a thing of what it says,
+        whatever the frame."""
         if part[0] == "reading":
             name, meant = part[1]  # type: ignore[misc]
             return (("world", name), *self.turns(meant), *(("means", name, frame, meaning) for frame, meaning in meant))
+        if part[0] == "named":
+            return (("names", None if part[1] is None else part[1][1]),)  # type: ignore[index]
         if part[0] != "says":
             return ()
         (name, _), follows, key = part[1]  # type: ignore[misc]
@@ -386,6 +425,7 @@ class Reasoner:
         self.taught.extend(shown)
         self._left = None
         self._proposed.clear()
+        self._like.clear()
         self._offered.clear()
         self.learner = self._learner()
         plain = [(question, answer) for question, answer in self.taught if self.tree(question) is None]

@@ -77,14 +77,16 @@ the frames said together; where the sifting says nothing, the reading by axes fi
 failing that every reading of the question's frames in the worlds written out, or in every found world where
 none is written out and they offer no more than `most` readings in all. Of those last, the ones kept are those
 under which the lines read fail to hold least often, that can give as many outcomes as answers are offered, and,
-once some such questions are answered, that foretell each answer best from the others. Under a reading the world
+once some such questions are answered, under which those answers, each taken from the others, are not `odds`
+times less likely than under the best; a reading is judged by the one way of telling that does best for it
+(what follows, what its echo says of one frame, or of every frame together). Under a reading the world
 says which meanings hold of the two things asked about, and the reading's own table ties that to an answer.
 Which reading holds and what its table says are learned from answers on the core's `Signed`.
 
 A way of answering has a third part, the echo: an answer worded like a frame is right when that frame's meaning
 follows. An answer that only names one of the two things asked about is taken as the line most like the
 sentence asking with that thing first (once for each line frame where none is more like), and that echo is a
-part of its own kind. An echo that says the same of every answer offered says nothing. How far each echo is to
+part of its own kind that names the frame it is said of. An echo that says the same of every answer offered says nothing. How far each echo is to
 be trusted is learned and stays with the reasoner, as does which worlds tend to hold, so a kind of question
 never answered can be answered from its lines and what another kind taught. One reasoner holds all of it.
 
@@ -105,7 +107,7 @@ over a tenth more; the things, from the left, are asked about and offered. Which
 
 The form of a world and of a meaning; the builders `row` and `bound`; the echo as a part of a way, and that an
 answer naming a thing stands for a line with that thing first; brackets as grouping; the least number of rings
-for the sifting to speak; leave-one-out as the test of a fallback reading; on a page, what is ink, a piece, a
+for the sifting to speak; leave-one-out and odds of twenty as the test of a fallback reading; on a page, what is ink, a piece, a
 mark and a row, the three respects in which things are compared and the tenth, and that the things are what is
 asked about; and the reasoner. The three worlds written out are used only where neither the sifting nor the
 axes give a reading; `Reasoner(kept={})` does without them. Where the sifting is wrong and speaks, answers
