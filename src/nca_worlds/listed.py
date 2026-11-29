@@ -9,7 +9,7 @@ The meanings of one line are rivals; the lines of a question hold together. So e
 for the learner, with the question's answer: a way of answering is what the line's frame means, and whether
 the line holds, offered for every answer of which that is so. The core's learner shares the belief in a
 meaning among the answers it gives (§82.22), so a meaning that holds in every answer favours none. An answer
-is then believed by the product of what the lines give it (``Reasoner.weighed``). What a frame means is
+is then believed by the product of what the lines give it (``believed``). What a frame means is
 learned from answers and starts from what its words meant in other frames (``pieces``), so a sentence met once
 is read by its words; whether the sentence asking wants the answer in which the lines hold, or the one in
 which some line fails, is learned under its words. A meaning and "holds" are offered for the same answers as
@@ -20,9 +20,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Hashable, Sequence
+from math import log
 from typing import NamedTuple
 
-from nca.learning.signs import Way
+from nca.learning.signs import Signed, Way
 
 from .arranged import Layout
 from .frames import words
@@ -106,6 +107,31 @@ def ways(line: Line, layouts: Sequence[Layout]) -> list[tuple[Way, Hashable]]:
             out.extend(((part, ("echo", ("listed", value))), option)
                        for (option, _), value in zip(line.options, each, strict=True) if value is not None)
     return out
+
+
+def believed(case: Listed, learner: Signed[Line], together: bool = True) -> Hashable | None:
+    """The answer most believed where the answers are lists, or ``None`` where no line tells some answers
+    from others. Each line that tells gives the answers its beliefs under the learner, made to sum to one;
+    an answer it says nothing of has an even share. The lines hold together, so an answer's belief is the
+    product of what the lines give it; without ``together``, the sum."""
+    offered = [option for option, _ in case.options]
+    behind = dict.fromkeys(offered, 0.0)
+    told = False
+    for line in lines(case):
+        proposed = list(learner.propose(line))
+        if not tells(proposed, len(offered)):
+            continue
+        told = True
+        table = learner.beliefs({part for way, _ in proposed for part in way}, learner.signs(line))
+        experts, places = learner.gathered(proposed)
+        mine = dict.fromkeys(offered, 0.0)
+        for (_, option), belief in zip(proposed, learner.weighed(experts, places, table), strict=True):
+            mine[option] += belief  # type: ignore[index]
+        whole = sum(mine.values())
+        for option in offered:
+            share = mine[option] / whole if whole > 0 and mine[option] > 0 else 1 / len(offered)
+            behind[option] += log(share) if together else share
+    return max(offered, key=lambda option: (behind[option], option)) if told else None
 
 
 def tells(proposed: Sequence[tuple[Way, Hashable]], offered: int) -> bool:

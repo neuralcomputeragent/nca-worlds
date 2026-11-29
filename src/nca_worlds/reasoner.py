@@ -33,7 +33,7 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from functools import cache
 from itertools import product
-from math import ceil, log, prod, sqrt
+from math import ceil, log, sqrt
 from random import Random
 
 from nca.learning.signs import Part, Signed, Way
@@ -44,11 +44,12 @@ from .beside import Beside, Same, fitted
 from .found import bound, found, row
 from .frames import Frames, words
 from .joined import Joins, Leaf, Node, Truth, parse
-from .listed import Line, Listed, lines, listed, tells
+from .listed import Line, Listed, believed, lines, listed
 from .listed import ways as listings
 from .marks import Weigher
 from .pieces import first, made
 from .sift import Reading, apart, left
+from .told import foretells
 from .worlds import Meaning, World, worlds
 
 Question = tuple[tuple[str, ...], str, tuple[str, ...]]
@@ -418,47 +419,8 @@ class Reasoner:
                    for lines, asked, _, _, _ in cases[:most] if asked[0] != asked[1])
 
     def foretells(self, reading: Reading, told: Sequence[tuple[Case, str]]) -> float:
-        """The log of the chance a reading gives the answers of answered questions, each from the others, by
-        the one way of telling that does best. A reading tells by what follows under it, by what its echo
-        says of one frame, or by what it says of every frame together: each way of writing an answer shows a
-        mark of each kind. A mark's chance is how
-        often, in the other questions, it was the right answer's among the times it was shown, one of each
-        counted beforehand; an answer's is the product of its marks' chances over the sum for every answer
-        offered."""
-        shows: list[tuple[dict[Hashable, dict[str, list[Hashable]]], str, int]] = []
-        for case, answer in told:
-            marks: dict[Hashable, dict[str, list[Hashable]]] = {}
-            for way, option in self.shown(case, reading):
-                if isinstance(option, str):
-                    echo = way[2]
-                    kind = echo[0] if echo[0] == "echo" or echo[1] is None else (echo[0], echo[1][0])  # type: ignore[index]
-                    marks.setdefault("follows", {}).setdefault(option, []).append(way[1][1][1:])  # type: ignore[index]
-                    marks.setdefault(kind, {}).setdefault(option, []).append(echo)
-                    if kind != echo[0]:
-                        marks.setdefault(echo[0], {}).setdefault(option, []).append(echo)
-            shows.append((marks, answer, len({option for option, _ in case[2]})))
-        best = None
-        for kind in {kind for marks, _, _ in shows for kind in marks}:
-            right: Counter[Hashable] = Counter()
-            met: Counter[Hashable] = Counter()
-            for marks, answer, _ in shows:
-                for option, mine in marks.get(kind, {}).items():
-                    met.update(mine)
-                    if option == answer:
-                        right.update(mine)
-            total = 0.0
-            for marks, answer, offered in shows:
-                mine = marks.get(kind, {})
-                if answer not in mine:
-                    total -= log(offered)
-                    continue
-                own = Counter(mark for one in mine.values() for mark in one)
-                held = Counter(mine[answer])
-                chance = {option: prod((right[mark] - held[mark] * (option == answer) + 1) / (met[mark] - own[mark] + 2) for mark in one)
-                          for option, one in mine.items()}
-                total += log(chance[answer] / sum(chance.values()))
-            best = total if best is None else max(best, total)
-        return -log(2) * len(told) if best is None else best
+        """The log of the chance a reading gives the answers of answered questions (``told.foretells``)."""
+        return foretells([(self.shown(case, reading), answer, len({option for option, _ in case[2]})) for case, answer in told])
 
     def shown(self, case: Case, offered: Reading) -> list[tuple[Way, Hashable]]:
         """The ways one reading gives for a case, one for each answer offered and way of writing it; a reading
@@ -612,29 +574,5 @@ class Reasoner:
         if tree is not None:
             return self.joins.says(tree, self.settling(question))
         case = self.met(question)
-        said = self.weighed(case) if isinstance(case, Listed) else self.learner.says(case)
+        said = believed(case, self.learner) if isinstance(case, Listed) else self.learner.says(case)
         return said if isinstance(said, str) else self.weigher.says(question)
-
-    def weighed(self, case: Listed, together: bool = True) -> Hashable | None:
-        """The answer most believed where the answers are lists, or ``None`` where no line tells some answers
-        from others. Each line that tells gives the answers its beliefs, made to sum to one; an answer it
-        says nothing of has an even share. The lines hold together, so an answer's belief is the product
-        of what the lines give it; without ``together``, the sum."""
-        offered = [option for option, _ in case.options]
-        behind = dict.fromkeys(offered, 0.0)
-        told = False
-        for line in lines(case):
-            proposed = self.propose(line)
-            if not tells(proposed, len(offered)):
-                continue
-            told = True
-            table = self.learner.beliefs({part for way, _ in proposed for part in way}, self._signs[line])
-            experts, places = self.learner.gathered(proposed)
-            mine = dict.fromkeys(offered, 0.0)
-            for (_, option), belief in zip(proposed, self.learner.weighed(experts, places, table), strict=True):
-                mine[option] += belief  # type: ignore[index]
-            whole = sum(mine.values())
-            for option in offered:
-                share = mine[option] / whole if whole > 0 and mine[option] > 0 else 1 / len(offered)
-                behind[option] += log(share) if together else share
-        return max(offered, key=lambda option: (behind[option], option)) if told else None
