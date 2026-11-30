@@ -95,7 +95,7 @@ class Reasoner:
         self._cases: list[Case] | None = None
         self._case: dict[Question, Case] = {}
         self._said: dict[str, list[int]] | None = None
-        self._shown: dict[str, int] | None = None
+        self._shown: set[tuple[Hashable, str]] | None = None
         self._laid: list[Laid] | None = None
         self._simple: frozenset[str] | None = None
         self._plain: set[str] | None = None
@@ -143,7 +143,7 @@ class Reasoner:
         for line in question[0]:
             things, frame = split(line)
             if len(things) == 2:
-                if frame in self.said():
+                if (self.frames.place.get(question), frame) in self.said():
                     lines.append((things[0], frame, things[1]))
                     kept.append(line)
             elif len(things) == 4:
@@ -186,22 +186,21 @@ class Reasoner:
         self._signs[found] = frozenset(words(found.asked))
         return found
 
-    def said(self) -> dict[str, int]:
-        """The frames that are read, each with how many questions of a place show it in a line or an answer:
-        those the share ``rare`` of the questions read in that place show. Among many questions a frame so
-        rare teaches little and its readings cost as much as any; among few, every frame is read, for a
-        frame said once may be made of words whose places others show."""
+    def said(self) -> set[tuple[Hashable, str]]:
+        """The frames that are read, each with the place it is read in: those the share ``rare`` of the
+        questions read in that place show in a line or an answer. Among many questions a frame so rare
+        teaches little and its readings cost as much as any; among few, every frame is read, for a frame
+        said once may be made of words whose places others show."""
         if self._shown is None:
             shown = Counter((self.frames.place[question], frame) for question in self.read_ for frame in
                             {self.frames.at(question).split(sentence)[1] for sentence in (*question[0], *question[2])})
-            self._shown = {frame: count for (place, frame), count in shown.items()
-                           if count >= max(1, ceil(self.rare * self.frames.of[place].read))}
+            self._shown = {key for key, count in shown.items() if count >= max(1, ceil(self.rare * self.frames.of[key[0]].read))}
         return self._shown
 
     def simple(self) -> frozenset[str]:
         """The frames of one or two things that are read (``said``) and are statements by themselves (``arranged.simple``)."""
         if self._simple is None:
-            self._simple = simple(self.said())
+            self._simple = simple({frame for _, frame in self.said()})
         return self._simple
 
     def plain(self) -> set[str]:

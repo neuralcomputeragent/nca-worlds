@@ -88,23 +88,29 @@ def test_what_the_frames_mean_is_learned_from_answers_and_new_questions_are_answ
 
 
 def test_a_place_whose_names_are_common_words_of_another_place_is_read_as_well_as_alone() -> None:
-    """The things ranked are named by sixty words that the sentences of a second place are made of. Read in
-    one reasoner as two places, the ranked questions are answered as they are alone; read as one place,
-    their names count as the words of a frame, their lines show no two things, and nothing is learned."""
+    """The things ranked are named by sixty words that the sentences of a second, larger place are made of.
+    Read in one reasoner as two places, the ranked questions are answered as they are alone; read as one
+    place, their names count as the words of a frame, their lines show no two things, and nothing is
+    learned. One sentence of the larger place is worded like a line of the ranked: it is read there only
+    where the two are one place, for among its own place's questions that frame is too rare."""
     rng = Random(8)
     names = sorted({name(rng) for _ in range(60)})
     held, taught = [ranked(rng, names) for _ in range(60)], [ranked(rng, names) for _ in range(30)]
-    other = [(tuple(" ".join([name(rng), *rng.sample(names, 6)]) for _ in range(3)), "which", ("yes", "no")) for _ in range(200)]
-    scores = []
+    other: list[Question] = [(tuple(" ".join([name(rng), *rng.sample([*names, "outranks", "trails"], 6)]) for _ in range(3)), "which", ("yes", "no"))
+                             for _ in range(520)]
+    odd: Question = ((f"{name(rng)} outranks {name(rng)}",), "which", ("yes", "no"))
+    scores, read = [], []
     for here, there in (("ranked", "other"), (None, None)):
         reasoner = Reasoner()
-        for asked in other:
+        for asked in [*other, odd]:
             reasoner.read(asked, there)
         for asked, _ in held:
             reasoner.read(asked, here)
         reasoner.learn(taught, here)
         scores.append(sum(reasoner.says(asked) == answer for asked, answer in held))
+        read.append(len(reasoner.case(odd)[0]))
     assert scores[0] >= 54 and scores[1] <= 40
+    assert read[0] == 0
 
 
 def test_the_expert_answers_questions_given_as_text() -> None:
