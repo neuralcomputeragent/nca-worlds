@@ -176,7 +176,10 @@ answers what the whole table would. A statement is used for this as the function
 nothing is written for a meaning. Layouts of one family (three, four, five groups in a row) hand what a
 frame means to the next larger: once as it is and once as it becomes under the renaming of the places,
 whichever start explains more; a question a smaller layout explained does not count in a larger one; the
-questions with the fewest readings are sifted first.
+questions with the fewest readings are sifted first. Where the arrangements are tabled, the lines whose frames
+have one meaning each are taken first and a question's readings are worked out over the arrangements those
+leave alone; questions of one shape (as many things, as many set apart in each kind) share one table and what
+statements leave of it; and the readings counted out for a question are kept from one pass to the next.
 
 Layouts that differ only in how many places they have are one family (two, three, four groups; three, four
 groups in a row). A frame starts in the larger from what the smaller left of it, where the smaller explained

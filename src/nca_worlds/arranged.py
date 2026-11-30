@@ -35,8 +35,8 @@ from .whole import FITS, Fit, Key, band, upper, whole
 class Arranger:
     """Gives the ways of answering questions laid out, from the layouts, the questions read and the answers."""
 
-    def __init__(self, layouts: Sequence[Layout], most: int = 3000, looked: int = 60, wide: int = 16) -> None:
-        self.layouts, self.most, self.looked, self.wide = tuple(layouts), most, looked, wide
+    def __init__(self, layouts: Sequence[Layout], most: int = 3000, looked: int = 60, wide: int = 16, kept: int = 2_000_000) -> None:
+        self.layouts, self.most, self.looked, self.wide, self.kept = tuple(layouts), most, looked, wide, kept
         self.read: list[Laid] = []
         self.told: list[tuple[Laid, Hashable]] = []
         self._seen: dict[tuple[Laid, str], _Seen] = {}
@@ -45,7 +45,8 @@ class Arranger:
         self._met: dict[str, dict[Key, set[int]]] = {}
         self._lit: dict[str, dict[Key, set[int]]] = {}
         self._base: dict[tuple[str, Key, int], list[Hashable]] = {}
-        self._picked: tuple[object, int, list[tuple[Hashable, ...]] | None] = (None, 0, None)
+        self._picked: dict[object, tuple[int, list[tuple[Hashable, ...]] | None]] = {}
+        self._kept = 0
         self._first: dict[str, list[Key]] = {}
         self._passed: dict[str, set[Key]] = {}
         self._share: dict[tuple[str, Key, Hashable], float] = {}
@@ -57,7 +58,8 @@ class Arranger:
         self.read = list(dict.fromkeys(cases))
         self._base.clear()
         self._first.clear()
-        self._picked = (None, 0, None)
+        self._picked.clear()
+        self._kept = 0
         self._alive.clear()
         self._passed.clear()
         self._share.clear()
@@ -69,7 +71,8 @@ class Arranger:
     def tell(self, told: Iterable[tuple[Laid, Hashable]]) -> None:
         """The questions answered so far, laid out, each with its answer."""
         self.told = list(told)
-        self._picked = (None, 0, None)
+        self._picked.clear()
+        self._kept = 0
         self._alive.clear()
         self._passed.clear()
         self._apart.clear()
@@ -164,30 +167,59 @@ class Arranger:
         leave, and for each answer that is a statement the arrangements it holds in. A reading under which
         the lines leave nothing comes with none left; so does one that narrowing does not settle within
         ``tries``, where the arrangements are not built. What the lines leave is kept frame by frame, so a reading
-        that differs from the one before in its last frames only is not worked out from the start."""
+        that differs from the one before in its last frames only is not worked out from the start; and the
+        lines whose frames have one meaning each are taken first, the readings then worked out over the
+        arrangements those leave alone (the arrangements come numbered among those)."""
         seen = seen or self.seen(case, layout)
         if seen.narrow:
             for given in self.picked(layout, seen, choices, wide) or ():
                 found = seen.shown(case, dict(zip(seen.keys, given, strict=True)), tries)
                 yield (given, 0, {}) if found is None or not found[0] else (given, *found)
             return
-        last = {key: at for at, key in enumerate(seen.keys)}
-        rows: list[list[Statement]] = [[] for _ in seen.keys]
+        base, open_ = seen.full, []
         for statement in case.lines:
-            rows[max(last[key] for key in keyed(statement))].append(statement)
+            if all(len(choices[n]) == 1 for n in seen.quick(statement)[0]):
+                base &= seen.holds(statement, {key: choice[0] for key, choice in zip(seen.keys, choices, strict=True) if len(choice) == 1})
+            else:
+                open_.append(statement)
+        if not base:
+            for given in self.picked(layout, seen, choices, wide) or ():
+                yield given, 0, {}
+            return
+        if base != seen.full:
+            seen = seen.cut(base)
+        rows: list[list[tuple[tuple[int, ...], dict[tuple[Hashable, ...], int], Statement]]] = [[] for _ in seen.keys]
+        for statement in open_:
+            quick = seen.quick(statement)
+            rows[max(quick[0])].append(quick)
+        asked = [(option, *seen.quick(statement)) for option, statement in case.options if statement is not None]
         before: tuple[Hashable, ...] = ()
         left = [seen.full]
         for given in self.picked(layout, seen, choices, wide) or ():
-            meant = dict(zip(seen.keys, given, strict=True))
-            same = next((at for at, (one, other) in enumerate(zip(before, given, strict=False)) if one != other), len(before))
+            same = 0
+            for one, other in zip(before, given, strict=False):
+                if one != other:
+                    break
+                same += 1
             del left[same + 1:]
             for level in range(same, len(given)):
                 held = left[-1]
-                for statement in rows[level] if held else ():
-                    held &= seen.holds(statement, meant)
+                for at, known, statement in rows[level] if held else ():
+                    mine = tuple([given[n] for n in at])
+                    bits = known.get(mine)
+                    if bits is None:
+                        bits = known[mine] = seen.holds(statement, dict(zip(seen.keys, given, strict=True)))
+                    held &= bits
                 left.append(held)
             before, held = given, left[-1]
-            yield given, held, {} if not held else {option: seen.holds(statement, meant) for option, statement in case.options if statement is not None}
+            told: dict[str, int] = {}
+            for option, at, known, statement in asked if held else ():
+                mine = tuple([given[n] for n in at])
+                bits = known.get(mine)
+                if bits is None:
+                    bits = known[mine] = seen.holds(statement, dict(zip(seen.keys, given, strict=True)))
+                told[option] = bits
+            yield given, held, told
 
     def picked(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], wide: int = 1,
                reach: int | None = None) -> list[tuple[Hashable, ...]] | None:
@@ -197,14 +229,19 @@ class Arranger:
         in place ``r`` only if the places before it are taken: each by a frame of this question earlier in
         that order, or left to a frame earlier in the order that this question does not show. Where renaming
         gives a meaning one other only (a row read from its other end), the first such frame settles the end
-        and the later ones are free. A frame whose meaning renaming leaves alone takes no place."""
+        and the later ones are free. A frame whose meaning renaming leaves alone takes no place. What was counted out is kept from one
+        pass to the next, up to ``kept`` readings in all."""
         if prod(len(choice) for choice in choices) > 400 * wide * self.most:
             return None
         most = min(self.looked if seen.narrow else wide * self.most, reach or wide * self.most)
-        asked = (layout.name, seen.keys, seen.size, tuple(map(tuple, choices)))
-        if self._picked[0] != asked or (self._picked[2] is None and self._picked[1] < most):
-            self._picked = (asked, most, self._pick(layout, seen, choices, most))
-        found = self._picked[2]
+        asked = (layout.name, tuple(seen.keys), seen.size, tuple(map(tuple, choices)))
+        if asked not in self._picked or (self._picked[asked][1] is None and self._picked[asked][0] < most):
+            if self._kept > self.kept:
+                self._picked.clear()
+                self._kept = 0
+            self._picked[asked] = (most, self._pick(layout, seen, choices, most))
+            self._kept += len(self._picked[asked][1] or ())
+        found = self._picked[asked][1]
         return None if found is None or len(found) > most else found
 
     def _pick(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], most: int) -> list[tuple[Hashable, ...]] | None:

@@ -9,6 +9,7 @@ Nothing here knows what any word says.
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Sequence
+from copy import copy
 from functools import cache
 from typing import NamedTuple
 
@@ -142,17 +143,42 @@ def laid(question: tuple[Sequence[str], str, Sequence[str]], split: Callable[[st
     return None if any(statement is None for _, statement in options) else Laid(lines, frame, options, tuple(sorted(shown)))
 
 
+_SHAPED: dict[tuple[Hashable, ...], tuple[np.ndarray | None, dict[tuple[Hashable, ...], int]]] = {}
+
+
+def _shaped(layout: Layout, size: int, lengths: tuple[int, ...]) -> tuple[np.ndarray | None, dict[tuple[Hashable, ...], int]]:
+    """The arrangements of so many things with classes of these lengths set apart, the classes' things
+    first and in turn, and what was worked out over them: one table for every question of that shape,
+    whichever of its things the classes are."""
+    key = (layout.name, layout.parted, size, lengths)
+    if key not in _SHAPED:
+        assert layout.parted is not None
+        starts = [sum(lengths[:at]) for at in range(len(lengths))]
+        _SHAPED[key] = (layout.parted(size, [list(range(start, start + length)) for start, length in zip(starts, lengths, strict=True)]), {})
+    return _SHAPED[key]
+
+
 class _Seen:
     """One question in one layout: its things, the arrangements, and which of them each statement holds in."""
 
     def __init__(self, case: Laid, layout: Layout, apart: frozenset[Key] = frozenset()) -> None:
         self.said = [*case.lines, *(statement for _, statement in case.options if statement is not None)]
+        self._shared: dict[tuple[Hashable, ...], int] | None = None
         self.where = {thing: n for n, thing in enumerate(case.things)}
         self.size, self.layout, self.models = len(case.things), layout, layout.models(len(case.things))
         if self.models is None and apart and layout.parted is not None:
             classes = [sorted({self.where[other[0][0]] for other in self.said
                                if not isinstance(other, Count | Join) and (1, other[1]) == key and len(other[0]) == 1}) for key in sorted(apart)]
-            self.models = layout.parted(self.size, [one for one in classes if one])
+            classes = [one for one in classes if one]
+            order = [thing for one in classes for thing in one]
+            if len(set(order)) < len(order):
+                self.models = layout.parted(self.size, classes)
+            else:
+                order += [thing for thing in range(self.size) if thing not in set(order)]
+                self.models, shared = _shaped(layout, self.size, tuple(len(one) for one in classes))
+                if self.models is not None:
+                    column = {thing: at for at, thing in enumerate(order)}
+                    self.where, self._shared = {thing: column[n] for thing, n in self.where.items()}, shared
         self.one = layout.one(self.size)
         self.keys = sorted({key for statement in self.said for key in keys(statement)}, key=repr)
         self.full = 0 if self.models is None else _bits(np.ones(len(self.models), dtype=bool))
@@ -161,6 +187,8 @@ class _Seen:
         self._shown: dict[tuple[Hashable, ...], tuple[int, dict[str, int]] | None] = {}
         self._tests: dict[tuple[Statement, tuple[Hashable, ...]], list[Test]] = {}
         self._pairs: dict[tuple[int, int], Test] = {}
+        self._cut: tuple[int, _Seen] | None = None
+        self._quick: dict[Statement, tuple[tuple[int, ...], dict[tuple[Hashable, ...], int], Statement]] = {}
         self._tried: dict[tuple[Hashable, ...], int] = {}
         self._narrowing = Narrowing(self.size, max(layout.places, 1))
 
@@ -182,10 +210,10 @@ class _Seen:
             return out
         found, frame = statement
         meaning = meant[len(found), frame]
-        first = rows[:, self.where[found[0]]].astype(int)
+        first = rows[:, self.where[found[0]]]
         if meaning == APART and len(found) == 1:
             return np.all([first != rows[:, self.where[thing]] for thing in self.alike(frame) - {found[0]}] or [np.ones(len(first), dtype=bool)], axis=0)
-        return self.one[meaning](first) if len(found) == 1 else self.layout.two[meaning](first, rows[:, self.where[found[1]]].astype(int))
+        return self.one[meaning](first) if len(found) == 1 else self.layout.two[meaning](first, rows[:, self.where[found[1]]])
 
     def alike(self, frame: str) -> set[str]:
         """The things the question says a frame of one thing of."""
@@ -238,9 +266,37 @@ class _Seen:
                 {option: _bits(self.array(statement, meant, rows)) if len(rows) else 0 for option, statement in asked})
         return self._shown[key]
 
+    def quick(self, statement: Statement) -> tuple[tuple[int, ...], dict[tuple[Hashable, ...], int], Statement]:
+        """For going through many readings: where a statement's keys stand among the question's, and the
+        arrangements it holds in by the meanings at those places alone, filled as they are met."""
+        if statement not in self._quick:
+            self._quick[statement] = (tuple(self.keys.index(key) for key in keys(statement)), {}, statement)
+        return self._quick[statement]
+
+    def cut(self, left: int) -> _Seen:
+        """The same question over the arrangements ``left`` alone, numbered anew; the last one asked for is kept."""
+        if self._cut is None or self._cut[0] != left:
+            assert self.models is not None
+            held = np.unpackbits(np.frombuffer(left.to_bytes((len(self.models) + 7) // 8, "big"), dtype=np.uint8))[:len(self.models)].astype(bool)
+            less = copy(self)
+            less.models = self.models[held]
+            less.full = _bits(np.ones(len(less.models), dtype=bool))
+            less._known, less._quick, less._cut, less._shared = {}, {}, None, None
+            self._cut = (left, less)
+        return self._cut[1]
+
     def holds(self, statement: Statement, meant: dict[Key, Hashable]) -> int:
         """The arrangements a statement holds in, as bits."""
         key = (statement, tuple(meant[one] for one in keys(statement)))
         if key not in self._known:
-            self._known[key] = _bits(self.array(statement, meant))
+            shape: tuple[Hashable, ...] | None = None
+            if self._shared is not None and not isinstance(statement, Count | Join):
+                apart = sorted(self.where[thing] for thing in self.alike(statement[1])) if len(statement[0]) == 1 and key[1][0] == APART else ()
+                shape = (key[1][0], *(self.where[thing] for thing in statement[0]), *apart)
+            if shape is None or self._shared is None:
+                self._known[key] = _bits(self.array(statement, meant))
+            else:
+                if shape not in self._shared:
+                    self._shared[shape] = _bits(self.array(statement, meant))
+                self._known[key] = self._shared[shape]
         return self._known[key]
