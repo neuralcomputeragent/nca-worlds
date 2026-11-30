@@ -83,10 +83,13 @@ def test_two_sentences_side_by_side_on_a_row_are_read_apart() -> None:
     draw(page, *kinds[0], 70, 20, 16)
     word(page, 72, 50, 2)
     draw(page, *kinds[2], 70, 80, 16)
+    page[20, 300] = 245
     marks = seen(page)
     assert [len(row) for row in marks] == [6, 3]
     assert [len(part) for part in parted(marks[0])] == [3, 3] and parted(marks[1]) == [marks[1]]
-    one, said, two, _, _, three = (given for given, _, _ in marks[0])
+    one, said, two, again, _, three = (given for given, _, _ in marks[0])
+    assert again == two, "a thing drawn a pixel differently in the next sentence of the row is the same thing"
+    assert seen(page, wide=100.0)[0][3][0] != two, "within one sentence two like marks stay two things"
     found = question(marks, lambda given: given in (one, two, three))
     assert found == ((f"{one} {said} {two}", f"{two} {said} {three}"), f"{one} {marks[1][1][0]} {three}", (one, three))
     whole = question(marks, lambda given: given in (one, two, three), wide=100.0)

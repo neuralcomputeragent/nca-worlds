@@ -127,13 +127,21 @@ def apart(first: Mark, second: Mark) -> float | None:
     return float(np.mean([np.abs(one[0] - two[0]).mean() for one, two in zip(mine, yours, strict=True)]))
 
 
-def seen(page: np.ndarray, near: float = 0.41, alike: float = 0.4) -> list[list[Seen]]:
+def begins(boxes: Sequence[Box], wide: float = 8.0) -> list[bool]:
+    """For each mark of a row, by its box, whether a sentence begins with it: the first does, and one farther
+    from the mark before it than ``wide`` times the height of the row's middle mark."""
+    tall = sorted(bottom - top for top, _, bottom, _ in boxes)[len(boxes) // 2] if boxes else 0
+    return [at == 0 or box[1] - boxes[at - 1][3] > wide * tall for at, box in enumerate(boxes)]
+
+
+def seen(page: np.ndarray, near: float = 0.41, alike: float = 0.4, wide: float = 8.0) -> list[list[Seen]]:
     """The rows of a page, top to bottom, each its marks from the left: a mark's name, its box and how much
-    ink it has. Two marks of one page less than ``alike`` apart (``apart``) share a name, save two of one row
-    whose ink is not the very same. A mark like none before it that is, but for its last piece, the very ink
-    of one is read as that one and the piece after it."""
+    ink it has. Two marks of one page less than ``alike`` apart (``apart``) share a name, save two of one
+    sentence of a row (``begins``) whose ink is not the very same. A mark like none before it that is, but for
+    its last piece, the very ink of one is read as that one and the piece after it."""
     out = []
-    known: list[tuple[Mark, str, int]] = []
+    known: list[tuple[Mark, str, tuple[int, int]]] = []
+    place = (0, 0)
     flat = page[:, :, :3].reshape(-1, 3)
     paper = np.array(Counter(map(tuple, flat[:: max(1, len(flat) // 5000)])).most_common(1)[0][0], dtype=int)
     colour = page[:, :, :3].astype(int)
@@ -144,18 +152,19 @@ def seen(page: np.ndarray, near: float = 0.41, alike: float = 0.4) -> list[list[
         if not close:
             return None
         far, found = min(close)
-        return None if far > 0 and any(found == given and at == len(out) for _, given, at in known) else found
+        return None if far > 0 and any(found == given and at == place for _, given, at in known) else found
 
     def named(mark: Mark) -> Seen:
         found = like(mark)
         if found is None:
             found = name(zlib.crc32(repr([exact for _, exact in mark[2]]).encode()) * 13 + mark[1])
-        known.append((mark, found, len(out)))
+        known.append((mark, found, place))
         return found, mark[0], sum(int(ink[a:c, b:d].sum()) for a, b, c, d in mark[3])
 
     for row in marks(page, near):
         said = []
-        for mark in row:
+        for mark, first in zip(row, begins([one[0] for one in row], wide), strict=True):
+            place = (len(out), place[1] + first)
             (top, left, bottom, _), tint, looks = mark[:3]
             if like(mark) is None and len(looks) > 1:
                 (_, _, _, cut), end = mark[3][-2], mark[3][-1]
@@ -188,15 +197,13 @@ def compared(page: Sequence[Sequence[Seen]], thing: Callable[[str], bool], margi
 
 
 def parted(row: Sequence[Seen], wide: float = 8.0) -> list[list[Seen]]:
-    """A row as the sentences set side by side on it: a mark farther from the one before it than ``wide``
-    times the height of the row's middle mark begins a new one."""
-    tall = sorted(bottom - top for _, (top, _, bottom, _), _ in row)[len(row) // 2] if row else 0
+    """A row as the sentences set side by side on it (``begins``)."""
     out: list[list[Seen]] = []
-    for mark in row:
-        if out and mark[1][1] - out[-1][-1][1][3] <= wide * tall:
-            out[-1].append(mark)
-        else:
+    for mark, first in zip(row, begins([box for _, box, _ in row], wide), strict=True):
+        if first:
             out.append([mark])
+        else:
+            out[-1].append(mark)
     return out
 
 

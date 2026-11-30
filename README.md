@@ -194,13 +194,13 @@ the learner's parts.
 
 `pictures` reads a page of pixels into the same sentences. The commonest colour is paper and what differs is
 ink; ink that touches is a piece, pieces close on a row are one mark (the letters of a word), a piece mostly
-empty inside is a border and left out. A mark is named by its hue and the ink of its pieces, and two marks of one
-page whose pieces, each laid on a six by six grid, differ little share a name whatever their size (not two of
-one row unless their ink is the very same). `rows` gives the rows of names; nothing knows what any mark is.
-`question` makes a question of a page. A row is parted into the sentences set side by side on it where the
-paper is left wide between two marks (`parted`: over eight times the height of the row's middle mark). Where
-sentences state relations (two things and a frame), they are the lines,
-the one whose frame is said least asks, and its two things are the answers offered. Where nothing is stated,
+empty inside is a border and left out. A row is parted into the sentences set side by side on it where the paper
+is left wide between two marks (`begins`, `parted`: over eight times the height of the row's middle mark). A mark
+is named by its hue and the ink of its pieces, and two marks of one page whose pieces, each laid on a six by six
+grid, differ little share a name whatever their size (not two of one sentence of a row unless their ink is the
+very same: two like marks said together are two things). `rows` gives the rows of names; nothing knows what any
+mark is. `question` makes a question of a page. Where sentences state relations (two things and a frame), they
+are the lines, the one whose frame is said least asks, and its two things are the answers offered. Where nothing is stated,
 `compared` sets the page's things against each other in width, height and ink and writes a line where one has
 over a tenth more; the things, from the left, are asked about and offered. Which words are things is read by
 `frames.Frames` from the pages alone, and a thing of one page is no thing of another.
@@ -210,7 +210,7 @@ over a tenth more; the things, from the left, are asked about and offered. Which
 The form of a world and of a meaning; the builders `row` and `bound`; the echo as a part of a way, and that an
 answer naming a thing stands for a line with that thing first; brackets as grouping; the least number of rings
 for the sifting to speak; leave-one-out and odds of twenty as the test of a fallback reading; on a page, what is ink, a piece, a
-mark and a row, the eight heights of paper that part two sentences of a row, the three respects in which things are compared and the tenth, and that the things are what is
+mark and a row, the eight heights of paper that part two sentences of a row, that like marks are two things only within a sentence, the three respects in which things are compared and the tenth, and that the things are what is
 asked about; and the reasoner. The three worlds written out are used only where neither the sifting nor the
 axes give a reading; `Reasoner(kept={})` does without them. Where the sifting is wrong and speaks, answers
 cannot overrule it. A page of text is read into words only within one size of type.
