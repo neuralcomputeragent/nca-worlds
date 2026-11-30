@@ -115,6 +115,30 @@ def test_what_joining_words_do_is_learned_from_answers() -> None:
     assert sum(reasoner.says(asked) == answer for asked, answer in held) >= 36
 
 
+def test_the_joinings_of_a_place_are_fitted_apart_from_those_of_another() -> None:
+    """Taught as above, beside a second place whose sentences asking are bracketed too and share no word with
+    the first's. Fitted place by place, the first place's joinings are named as when it is taught alone
+    (the words its sentences share left out) and answered as well; fitted as one place they are not."""
+    rng = Random(8)
+    held, taught = [joined(rng) for _ in range(40)], [joined(rng) for _ in range(30)]
+    other: list[tuple[Question, str]] = []
+    for _ in range(30):
+        (lines, _, _), _ = joined(rng)
+        first, second = lines[0].split()[0], lines[0].split()[-1]
+        other.append(((lines, f"mark ({first} tops {second}) well", ("aye", "nay")), "aye"))
+    names = []
+    for here, there, beside in (("rows", "marks", True), (None, None, True), (None, None, False)):
+        reasoner = Reasoner()
+        for asked, _ in held:
+            reasoner.read(asked, here)
+        if beside:
+            reasoner.learn(other, there)
+        reasoner.learn(taught, here)
+        names.append(set(reasoner.joins[here].sizes))
+        assert here is None and beside or sum(reasoner.says(asked) == answer for asked, answer in held) >= 36
+    assert names[0] == names[2] != names[1]
+
+
 def twice(rng: Random, n: int) -> tuple[Node, dict[Leaf, Truth], str]:
     """Three statements joined twice in made-up words, with the truth of each and the answer: a joining holds
     where both its parts do (``plus``) or where at least one does (``else``)."""

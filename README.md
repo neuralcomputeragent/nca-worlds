@@ -86,7 +86,9 @@ them, open otherwise. A joining of two parts may mean any of the sixteen ways of
 it means, and which answer goes with true, false and open, are fitted to the answered questions. Few answers
 leave many assignments that fit them equally: all of those answer a new question together, each with one voice
 (`Joins`), and where there are over 65,536 assignments one that fits best is found by changing a joining at a
-time. A question whose joining was never met is answered by the look of its answers.
+time. The words every sentence asking shares are left out of a joining's name; they are shared among the
+questions of one place, so the joinings are fitted for each place apart. A question whose joining was never met
+is answered by the look of its answers.
 
 ## Learning
 

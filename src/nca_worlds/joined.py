@@ -81,6 +81,8 @@ def settle(node: Node | Leaf, leaf: Callable[[Leaf], Truth], means: dict[str, in
 class Joins:
     """What the joinings mean and which answer goes with true, false and open, fitted to answered questions.
 
+    The words that every sentence asking shares say nothing and are left out of a joining's name; that holds
+    among the questions of one place, so the reasoner keeps a fit for each place questions come from.
     Every assignment of a way to each joining is scored by how many answered questions it fits, and those that
     fit the most answer a new question together, each with one voice. Where the assignments are more than
     ``most``, one that fits best is found by changing one joining at a time and answers alone."""

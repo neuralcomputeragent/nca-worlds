@@ -29,7 +29,7 @@ learned from the same answered questions.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from itertools import product
 from math import ceil, log, sqrt
@@ -81,7 +81,7 @@ class Reasoner:
         self.built: dict[str, Beside] = {}
         self.read_: list[Question] = []
         self.taught: list[tuple[Question, str]] = []
-        self.joins = Joins()
+        self.joins: defaultdict[Hashable, Joins] = defaultdict(Joins)
         self.weigher = Weigher(more=marks)
         self.made = made
         self._trees: dict[Question, Node | None] = {}
@@ -111,9 +111,8 @@ class Reasoner:
                       lead=lambda part: part[0] not in ("says", "echo", "named"))
 
     def read(self, question: Question, source: Hashable = None) -> None:
-        """Take a question's sentences as text, the answers offered among them; which answer is right is
-        neither needed nor used. ``source`` names the place it comes from, where questions come from several
-        (``frames.Readers``). A question read before is not read again."""
+        """Take a question's sentences as text, the answers offered among them; which answer is right is neither needed nor
+        used. ``source`` names the place it comes from (``frames.Readers``). A question read before is not read again."""
         if question in self._seen:
             return
         self._seen.add(question)
@@ -551,9 +550,8 @@ class Reasoner:
         return settled
 
     def learn(self, shown: Iterable[tuple[Question, str]], source: Hashable = None) -> int:
-        """Read the questions shown, as of the place ``source``, and learn from their answers, together with
-        those shown before. Gives how many of all the questions shown so far some reading reached or the
-        joinings fitted answer rightly."""
+        """Read the questions shown, as of the place ``source``, and learn from their answers, together with those shown before.
+        Gives how many of all the questions shown so far some reading reached or the joinings fitted, place by place, answer rightly."""
         shown = list(shown)
         for question, _ in shown:
             self.read(question, source)
@@ -570,8 +568,11 @@ class Reasoner:
         self._meant([(one, answer) for one, answer in told if isinstance(one, Line)])
         reached = self.learner.learn(told)
         self.weigher.learn(self.taught)
-        joined = [(question, answer) for question, answer in self.taught if self.tree(question) is not None]
-        return reached + self.joins.fit([(self.tree(question), self.settling(question), answer) for question, answer in joined], modes=2)  # type: ignore[misc]
+        joined: dict[Hashable, list[tuple[Question, str]]] = {}
+        for question, answer in self.taught:
+            joined.setdefault(self.frames.place.get(question), []).append((question, answer))
+        return reached + sum(self.joins[place].fit([(self.tree(one), self.settling(one), answer) for one, answer in mine  # type: ignore[misc]
+                                                    if self.tree(one) is not None], modes=2) for place, mine in joined.items())
 
     def _meant(self, told: Sequence[tuple[Line, Hashable]]) -> None:
         """Take what each word of these lines went with (``went``); lines proposed before are proposed anew."""
@@ -591,7 +592,7 @@ class Reasoner:
         most (``marks``); ``None`` where nothing was learned either way."""
         tree = self.tree(question)
         if tree is not None:
-            return self.joins.says(tree, self.settling(question)) or self.weigher.says(question)
+            return self.joins[self.frames.place.get(question)].says(tree, self.settling(question)) or self.weigher.says(question)
         case = self.met(question)
         marks = agreeing(stated(case, self.arranger.layouts), len(case.options)) if isinstance(case, Listed) and self._weights[1] else None
         said = believed(case, self.learner, self._weights, marks) if isinstance(case, Listed) else self.learner.says(case)
