@@ -160,6 +160,17 @@ reasoner learns from answers that there is one of each kind to a group. `ranked`
 (before, after, just before, just after, beside, same, other); it is offered when the caller names it among
 the layouts.
 
+Layouts that differ only in how many places they have are one family (two, three, four groups; three, four
+groups in a row). A frame starts in the larger from what the smaller left of it, where the smaller explained
+some question with it, and that is kept if at least half the questions with such frames are then explained; a
+question counts as explained where any of the family explains it. So what is learned on a few places carries
+to more.
+
+A frame settled as "apart" shrinks what is tried: a question with more arrangements than can be built is given
+only those with the things of each such frame in places all different. A question still too large is read
+once with every frame that may yet mean "apart" taken to mean it; if that explains its answer the meaning is
+kept by the sifting, and if not the question waits.
+
 A row read from its other end, or groups called by each other's names, answer alike, so one reading of each
 such family is enough. It is picked reading by reading: along the frames whose meanings renaming changes, the
 one said most first, a meaning may name the place renaming ranks `r` only if the places before it are named
@@ -262,7 +273,7 @@ costs as much as a wrong answer, and no more, is given. A page of text is read i
 of type.
 
 For things arranged: the layouts and the relations of places listed above, the meaning "apart" among them;
-that sixteen times as many readings are looked at in sifting as are offered to the weigher; the four things a sentence asking
+that sixteen times as many readings are looked at in sifting as are offered to the weigher; the half of the questions that what a smaller layout hands on must explain; the four things a sentence asking
 may want; the three ways of counting and the fourteen joinings; that the things are those the question shows;
 the renaming of places under which a layout answers alike; the bar of one in five hundred of the questions read
 in a place, for a frame; and which questions come from one place, which the caller says. For statements joined:

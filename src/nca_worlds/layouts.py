@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Sequence
 from functools import cache
 from itertools import permutations, product
+from math import perm, prod
 from typing import NamedTuple
 
 import numpy as np
@@ -23,7 +24,10 @@ class Layout(NamedTuple):
     meanings it becomes when the places are renamed in a way that leaves the layout as it was (a row read
     from the other end, the groups called by each other's names). Last, where a list of things can show an
     arrangement, the places it shows: given the list and every thing there is, a place for each thing
-    placed, or ``None`` where this list shows none."""
+    placed, or ``None`` where this list shows none. And, where a meaning of one thing sets things apart
+    (``APART``), the arrangements of so many things in which the things of each given class are in places
+    all different, or ``None`` where even those are too many. Layouts of one ``family`` differ only in
+    how many places they have: what a frame means in one it may mean in the next."""
 
     name: str
     models: Callable[[int], np.ndarray | None]
@@ -31,6 +35,34 @@ class Layout(NamedTuple):
     one: Callable[[int], dict[Hashable, Place]]
     renamed: Callable[[Hashable, int], Sequence[Hashable]]
     listed: Callable[[Sequence[str], Sequence[str]], dict[str, int] | None] | None = None
+    parted: Callable[[int, Sequence[Sequence[int]]], np.ndarray | None] | None = None
+    family: str = ""
+
+
+APART = "apart"
+
+
+def _parted(count: int, most: int) -> Callable[[int, Sequence[Sequence[int]]], np.ndarray | None]:
+    """The arrangements in ``count`` groups with the things of each class in groups all different."""
+    def parted(size: int, classes: Sequence[Sequence[int]]) -> np.ndarray | None:
+        classed = {thing for one in classes for thing in one}
+        free = [thing for thing in range(size) if thing not in classed]
+        if any(len(one) > count for one in classes):
+            return np.zeros((0, size), dtype=np.int8)
+        if count ** len(free) * prod(perm(count, len(one)) for one in classes) > 3 ** most:
+            return None
+        columns = [*classes, *([thing] for thing in free)]
+        blocks = [np.array(list(permutations(range(count), len(one))), dtype=np.int8) for one in classes]
+        blocks += [np.arange(count, dtype=np.int8)[:, None] for _ in free]
+        out = np.zeros((prod(len(block) for block in blocks), size), dtype=np.int8)
+        repeat, tile = len(out), 1
+        for block, things in zip(blocks, columns, strict=True):
+            repeat //= len(block)
+            out[:, list(things)] = np.tile(np.repeat(block, repeat, axis=0), (tile, 1))
+            tile *= len(block)
+        return out
+
+    return parted
 
 
 @cache
@@ -91,14 +123,14 @@ def groups(count: int, most: int = 9) -> Layout:
             out["in", group] = lambda a, group=group: a == group
             if count > 2:
                 out["not in", group] = lambda a, group=group: a != group
-        out["apart"] = lambda a: np.ones(len(a), dtype=bool)
+        out[APART] = lambda a: np.ones(len(a), dtype=bool)
         return out
 
     def renamed(meaning: Hashable, size: int) -> Sequence[Hashable]:
         return [(meaning[0], group) for group in range(count) if group != meaning[1]] if isinstance(meaning, tuple) else ()
 
     return Layout(f"groups{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None,
-                  {"same": lambda a, b: a == b, "other": lambda a, b: a != b}, one, renamed)
+                  {"same": lambda a, b: a == b, "other": lambda a, b: a != b}, one, renamed, None, _parted(count, most + 4), "groups")
 
 
 @cache
@@ -117,7 +149,7 @@ def ranked(count: int, most: int = 9) -> Layout:
         for group in range(count):
             out["in", group] = lambda a, group=group: a == group
             out["not in", group] = lambda a, group=group: a != group
-        out["apart"] = lambda a: np.ones(len(a), dtype=bool)
+        out[APART] = lambda a: np.ones(len(a), dtype=bool)
         return out
 
     def renamed(meaning: Hashable, size: int) -> Sequence[Hashable]:
@@ -125,7 +157,7 @@ def ranked(count: int, most: int = 9) -> Layout:
             return () if 2 * meaning[1] == count - 1 else ((meaning[0], count - 1 - meaning[1]),)
         return (other[meaning],) if meaning in other else ()
 
-    return Layout(f"ranked{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None, two, one, renamed)
+    return Layout(f"ranked{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None, two, one, renamed, None, _parted(count, most + 4), "ranked")
 
 
 def chosen() -> Layout:
