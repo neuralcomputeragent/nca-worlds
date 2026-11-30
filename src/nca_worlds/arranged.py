@@ -212,6 +212,7 @@ class Arranger:
         self._met: dict[str, dict[Key, set[int]]] = {}
         self._lit: dict[str, dict[Key, set[int]]] = {}
         self._base: dict[tuple[str, Key, int], list[Hashable]] = {}
+        self._picked: tuple[object, list[tuple[Hashable, ...]] | None] = (None, None)
         self._first: dict[str, list[Key]] = {}
         self._alive: dict[str, tuple[dict[Key, set[Hashable]], dict[str, set[Fit]], dict[Key, tuple[int, int]]]] = {}
         self._able: dict[Key, set[str]] | None = None
@@ -221,6 +222,7 @@ class Arranger:
         self.read = list(dict.fromkeys(cases))
         self._base.clear()
         self._first.clear()
+        self._picked = (None, None)
         self._alive.clear()
         self._apart.clear()
         self._met.clear()
@@ -230,6 +232,7 @@ class Arranger:
     def tell(self, told: Iterable[tuple[Laid, Hashable]]) -> None:
         """The questions answered so far, laid out, each with its answer."""
         self.told = list(told)
+        self._picked = (None, None)
         self._alive.clear()
         self._apart.clear()
         self._met.clear()
@@ -302,15 +305,25 @@ class Arranger:
                  seen: _Seen | None = None) -> Iterable[tuple[tuple[Hashable, ...], int, dict[str, int]]]:
         """Each reading of a question's keys from the meanings given: the meanings, the arrangements its lines
         leave, and for each answer that is a statement the arrangements it holds in. A reading under which
-        the lines leave nothing comes with none left."""
+        the lines leave nothing comes with none left. What the lines leave is kept frame by frame, so a reading
+        that differs from the one before in its last frames only is not worked out from the start."""
         seen = seen or self.seen(case, layout)
+        last = {key: at for at, key in enumerate(seen.keys)}
+        rows: list[list[Statement]] = [[] for _ in seen.keys]
+        for statement in case.lines:
+            rows[max(last[key] for key in keys(statement))].append(statement)
+        before: tuple[Hashable, ...] = ()
+        left = [seen.full]
         for given in self.picked(layout, seen, choices, wide) or ():
             meant = dict(zip(seen.keys, given, strict=True))
-            held = seen.full
-            for statement in case.lines:
-                held &= seen.holds(statement, meant)
-                if not held:
-                    break
+            same = next((at for at, (one, other) in enumerate(zip(before, given, strict=False)) if one != other), len(before))
+            del left[same + 1:]
+            for level in range(same, len(given)):
+                held = left[-1]
+                for statement in rows[level] if held else ():
+                    held &= seen.holds(statement, meant)
+                left.append(held)
+            before, held = given, left[-1]
             yield given, held, {} if not held else {option: seen.holds(statement, meant) for option, statement in case.options if statement is not None}
 
     def picked(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], wide: int = 1) -> list[tuple[Hashable, ...]] | None:
@@ -320,27 +333,45 @@ class Arranger:
         that order, or left to a frame earlier in the order that this question does not show. Where renaming
         gives a meaning one other only (a row read from its other end), the first such frame settles the end
         and the later ones are free. A frame whose meaning renaming leaves alone takes no place."""
+        if prod(len(choice) for choice in choices) > 400 * wide * self.most:
+            return None
+        asked = (layout.name, seen.keys, seen.size, tuple(map(tuple, choices)), wide)
+        if self._picked[0] != asked:
+            self._picked = (asked, self._pick(layout, seen, choices, wide))
+        return self._picked[1]
+
+    def _pick(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], wide: int) -> list[tuple[Hashable, ...]] | None:
+        """``picked``, counted out."""
         order = self.first(layout)
         mine = sorted((order.index(key), at) for at, key in enumerate(seen.keys) if key in order)
         free = [place - before for before, (place, _) in enumerate(mine)]
-        if prod(len(choice) for choice in choices) > 400 * wide * self.most:
-            return None
-        out = []
-        for given in product(*choices):
-            used: set[int] = set()
-            for spare, (_, at) in zip(free, mine, strict=True):
-                others = layout.renamed(given[at], seen.size)
-                if not others:
+        ranks: dict[tuple[int, Hashable], tuple[int, int]] = {}
+        for _, at in mine:
+            for meaning in choices[at]:
+                others = layout.renamed(meaning, seen.size)
+                ranks[at, meaning] = (len(others), sum(repr(other) < repr(meaning) for other in others))
+        seats = [at for _, at in mine]
+        seats += [at for at in range(len(choices)) if at not in seats]
+        rest = prod(len(choices[at]) for at in seats[len(mine):])
+        fixed: list[tuple[int, ...]] = []
+        def place(depth: int, used: frozenset[int], given: tuple[int, ...]) -> bool:
+            """Each choice for the frames that tell places apart, taken in their order; false once too many."""
+            if depth == len(mine):
+                fixed.append(given)
+                return len(fixed) * rest <= wide * self.most
+            for number, meaning in enumerate(choices[seats[depth]]):
+                others, rank = ranks[seats[depth], meaning]
+                if others and sum(lower not in used for lower in range(rank)) > free[depth] and not (others == 1 and used):
                     continue
-                rank = sum(repr(other) < repr(given[at]) for other in others)
-                if sum(lower not in used for lower in range(rank)) > spare and not (len(others) == 1 and used):
-                    break
-                used.add(rank)
-            else:
-                out.append(given)
-                if len(out) > wide * self.most:
-                    return None
-        return out
+                if not place(depth + 1, used | {rank} if others else used, (*given, number)):
+                    return False
+            return True
+        if rest and not place(0, frozenset(), ()):
+            return None
+        back = sorted(range(len(seats)), key=seats.__getitem__)
+        found = sorted(tuple((*given, *loose)[at] for at in back)
+                       for given in fixed for loose in product(*(range(len(choices[at])) for at in seats[len(mine):])))
+        return [tuple(choices[at][number] for at, number in enumerate(one)) for one in found]
 
     @staticmethod
     def fits(held: int, told: dict[str, int]) -> dict[Fit, str]:
