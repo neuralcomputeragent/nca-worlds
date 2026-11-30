@@ -16,14 +16,29 @@ among them what a frame means is learned from answers and starts from what its w
 which some line fails, is learned under its words. A meaning and "holds" are offered for the same answers as
 the opposite meaning and "fails", and no answer tells the two apart: before any answer a line is taken to
 hold in the answer wanted (``pieces.first``).
+
+Most of what a question lays down is in no line that can be read so. It still shows in the answers: where
+the answer wanted keeps what is laid down and each other answer breaks some of it, the answer wanted says of
+most things what most of the answers say. ``stated`` takes every statement of the things listed that the
+answers do not agree on, whoever wrote no line of it, and ``agreeing`` marks each answer by how far the others
+say as it does.
+
+How much the lines count, and how much that mark, is learned from answers (``weighing``): the lines of each
+half of the questions answered are read by a learner taught the other half, so that they are judged by answers
+they were not fitted to, and the two weights are those under which the answers wanted are likeliest
+(``leaning``). Lines that foretell nothing so are left out; ``believed`` takes both by their weights.
 """
 from __future__ import annotations
 
 import re
-from collections.abc import Hashable, Iterable, Sequence
+from collections import Counter
+from collections.abc import Callable, Hashable, Iterable, Sequence
+from itertools import permutations
 from math import log
+from random import Random
 from typing import NamedTuple
 
+import numpy as np
 from nca.learning.signs import Signed, Way
 
 from .arranged import Layout
@@ -48,9 +63,10 @@ def _names(sentence: str) -> list[str]:
 
 def listed(question: Question, long: int = 3) -> Listed | None:
     """A question as lines about the things its answers list, or ``None`` where some answer is no list of
-    things each named in at most ``long`` words, or none lists two, or no line shows one or two of them. A
+    things each named in at most ``long`` words, or none lists two. A
     thing is found in a line where its name stands as it is written in the answers; the sentence asking is
-    a line too where it shows a thing."""
+    a line too where it shows a thing. A question none of whose lines shows one or two of the things is
+    listed with no line: its answers still show arrangements."""
     options = tuple((option, tuple(" ".join(_names(item)) for item in option.split(","))) for option in question[2])
     if (len(options) < 2 or all(len(found) < 2 for _, found in options)
             or any(not 1 <= len(item.split()) <= long for _, found in options for item in found)):
@@ -67,7 +83,7 @@ def listed(question: Question, long: int = 3) -> Listed | None:
             at += max(size, 1)
         if 1 <= len(shown) <= 2 and len(set(shown)) == len(shown) and len(frame) > len(shown):
             lines.append((tuple(shown), " ".join(frame)))
-    return Listed(tuple(dict.fromkeys(lines)), " ".join(words(question[1])), options) if lines else None
+    return Listed(tuple(dict.fromkeys(lines)), " ".join(words(question[1])), options)
 
 
 class Line(NamedTuple):
@@ -151,11 +167,11 @@ def kept(line: Line, proposed: Sequence[tuple[Way, Hashable]], went: dict[tuple[
     return [(way, option) for way, option in proposed if way[0][1] in allowed]
 
 
-def believed(case: Listed, learner: Signed[Line], together: bool = True) -> Hashable | None:
-    """The answer most believed where the answers are lists, or ``None`` where no line tells some answers
+def given(case: Listed, learner: Signed[Line]) -> list[float] | None:
+    """What the lines of a question give each answer offered, or ``None`` where no line tells some answers
     from others. Each line that tells gives the answers its beliefs under the learner, made to sum to one;
-    an answer it says nothing of has an even share. The lines hold together, so an answer's belief is the
-    product of what the lines give it; without ``together``, the sum."""
+    an answer it says nothing of has an even share. The lines hold together, so an answer is given the
+    product of what the lines give it, here as the sum of the logarithms."""
     offered = [option for option, _ in case.options]
     behind = dict.fromkeys(offered, 0.0)
     told = False
@@ -171,9 +187,22 @@ def believed(case: Listed, learner: Signed[Line], together: bool = True) -> Hash
             mine[option] += belief  # type: ignore[index]
         whole = sum(mine.values())
         for option in offered:
-            share = mine[option] / whole if whole > 0 and mine[option] > 0 else 1 / len(offered)
-            behind[option] += log(share) if together else share
-    return max(offered, key=lambda option: (behind[option], option)) if told else None
+            behind[option] += log(mine[option] / whole if whole > 0 and mine[option] > 0 else 1 / len(offered))
+    return [behind[option] for option in offered] if told else None
+
+
+def believed(case: Listed, learner: Signed[Line], weights: tuple[float, float] = (1.0, 0.0),
+             marks: Sequence[float] | None = None) -> Hashable | None:
+    """The answer most believed where the answers are lists, or ``None`` where nothing tells some answers
+    from others: by what the lines give each answer (``given``) and by a mark of each (``agreeing``), each
+    counted by its weight (``weighing``)."""
+    offered = [option for option, _ in case.options]
+    lines_, mark = weights
+    told = given(case, learner) if lines_ else None
+    scores = [lines_ * (told[at] if told is not None else 0.0) + mark * (marks[at] if marks else 0.0) for at in range(len(offered))]
+    if max(scores) - min(scores) < 1e-12:
+        return None
+    return max(zip(scores, offered, strict=True))[1]
 
 
 def tells(proposed: Sequence[tuple[Way, Hashable]], offered: int) -> bool:
@@ -182,3 +211,97 @@ def tells(proposed: Sequence[tuple[Way, Hashable]], offered: int) -> bool:
     for way, option in proposed:
         given.setdefault(way, set()).add(option)
     return any(len(options) < offered for options in given.values())
+
+
+def stated(case: Listed, layouts: Sequence[Layout]) -> Counter[tuple[Hashable, tuple[bool, ...]]]:
+    """Every statement of one or two of the things listed that the answers do not agree on, under each layout
+    a list can show, counted by its kind (the layout and the meaning) and the answers in which it holds. A
+    thing some answer leaves unplaced is left out."""
+    things = sorted({item for _, found in case.options for item in found})
+    out: Counter[tuple[Hashable, tuple[bool, ...]]] = Counter()
+    for layout in layouts:
+        if layout.listed is None:
+            continue
+        shown = [layout.listed(found, things) for _, found in case.options]
+        if any(places is None for places in shown) or all(one == shown[0] for one in shown):
+            continue
+        placed = [thing for thing in things if all(thing in places for places in shown)]  # type: ignore[operator]
+        for count in (1, 2):
+            meant = [layout.two if count == 2 else layout.one(len(places)) for places in shown]  # type: ignore[arg-type]
+            for meaning in set(meant[0]).intersection(*meant[1:]):
+                for of in permutations(placed, count):
+                    each = tuple(bool(mine[meaning](*(places[thing] for thing in of)))  # type: ignore[index]
+                                 for mine, places in zip(meant, shown, strict=True))
+                    if 0 < sum(each) < len(each):
+                        out[(layout.name, meaning), each] += 1
+    return out
+
+
+
+def agreeing(found: Counter[tuple[Hashable, tuple[bool, ...]]], answers: int) -> list[float]:
+    """For each answer offered, how far the others say as it does: over the statements the answers do not agree
+    on (``stated``), the share of the other answers that hold a statement where it does and fail it where it
+    does; then how far each answer's sum lies from their mean, in their own spread. All nought where the
+    answers do not differ so."""
+    sums = [0.0] * answers
+    for (_, each), count in found.items():
+        kept = sum(each)
+        for at, value in enumerate(each):
+            sums[at] += count * ((kept if value else answers - kept) - 1) / max(answers - 1, 1)
+    mean = sum(sums) / max(answers, 1)
+    wide = (sum((one - mean) ** 2 for one in sums) / max(answers, 1)) ** 0.5
+    return [0.0] * answers if wide < 1e-12 else [(one - mean) / wide for one in sums]
+
+
+def leaning(taught: Iterable[tuple[Sequence[Sequence[float]], int]], back: float = 1.0, rounds: int = 30) -> list[float]:
+    """How much each mark of the answers counts, from questions each given as the marks of every answer offered
+    and the place of the answer wanted: the weights under which the answers wanted are likeliest, an answer's
+    chance among those offered going as the sum of its marks by their weights, held back toward nought by
+    ``back``. A mark by which the answers wanted stand no higher than the others is left near nought; one by
+    which they stand lower, under it. Without questions, nought for one mark."""
+    shown = [(np.asarray(marks, dtype=float), wanted) for marks, wanted in taught]
+    if not shown:
+        return [0.0]
+    weights = np.zeros(shown[0][0].shape[1])
+    for _ in range(rounds):
+        slope, bend = -back * weights, back * np.eye(len(weights))
+        for marks, wanted in shown:
+            scores = marks @ weights
+            chance = np.exp(scores - scores.max())
+            chance /= chance.sum()
+            mean = chance @ marks
+            slope += marks[wanted] - mean
+            bend += (marks - mean).T @ (chance[:, None] * (marks - mean))
+        step = np.linalg.solve(bend, slope)
+        weights += step
+        if float(np.abs(step).max()) < 1e-9:
+            break
+    return [float(one) for one in weights]
+
+
+def weighing(shown: Sequence[tuple[Listed, Hashable]], layouts: Sequence[Layout],
+             taught: Callable[[Sequence[tuple[Line, Hashable]]], Signed[Line]], back: float = 1.0) -> tuple[float, float]:
+    """How much the lines count and how much the agreement among the answers, from list questions answered.
+    The questions are halved by a fixed shuffle; ``taught`` gives a learner taught the lines of one half, and
+    the lines of the other half are read by it, so that what the lines give is judged by answers they were
+    not fitted to. The two weights are then fitted together (``leaning``); the lines' is never under nought: lines
+    found to foretell nothing are left out, not turned round. With fewer than four questions that have
+    lines, the lines count in full and only the mark is weighed."""
+    wanted = [[option for option, _ in case.options].index(answer) for case, answer in shown]
+    marks = [agreeing(stated(case, layouts), len(case.options)) for case, _ in shown]
+    if sum(bool(case.lines) for case, _ in shown) < 4:
+        return 1.0, leaning(([[mark] for mark in mine], at) for mine, at in zip(marks, wanted, strict=True))[0]
+    told: list[list[float] | None] = [None] * len(shown)
+    side = [n % 2 for n in range(len(shown))]
+    Random(0).shuffle(side)
+    for half in (0, 1):
+        learner = taught([(one, answer) for at, (case, answer) in enumerate(shown) if side[at] != half for one in lines(case)])
+        for at, (case, _) in enumerate(shown):
+            if side[at] == half:
+                told[at] = given(case, learner)
+    rows = [([[0.0 if mine is None else mine[n], mark] for n, mark in enumerate(of)], at)
+            for mine, of, at in zip(told, marks, wanted, strict=True)]
+    lines_, mark = leaning(rows, back)
+    if lines_ < 0:
+        return 0.0, leaning(([[mark] for mark in of], at) for of, at in zip(marks, wanted, strict=True))[0]
+    return lines_, mark

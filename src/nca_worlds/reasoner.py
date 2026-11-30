@@ -44,7 +44,7 @@ from .beside import Beside, Same, fitted
 from .found import bound, found, row
 from .frames import Frames, words
 from .joined import Joins, Leaf, Node, Truth, parse
-from .listed import Line, Listed, believed, kept, lines, listed, went
+from .listed import Line, Listed, agreeing, believed, kept, lines, listed, stated, weighing, went
 from .listed import ways as listings
 from .marks import Weigher
 from .pieces import first, made
@@ -94,6 +94,7 @@ class Reasoner:
         self.hold = hold
         self._signs: dict[Case | Laid | Line, frozenset[str]] = {}
         self._went: dict[tuple[int, str], frozenset[Hashable]] = {}
+        self._weights = (1.0, 0.0)
         self._proposed: dict[Case | Laid | Line, list[tuple[Way, Hashable]]] = {}
         self._like: dict[Case, dict[str, tuple[str, bool] | None]] = {}
         self._offered: dict[tuple[str, ...], list[Reading]] = {}
@@ -565,11 +566,25 @@ class Reasoner:
         plain = [(self.met(question), answer) for question, answer in self.taught if self.tree(question) is None]
         self.arranger.tell((case, answer) for case, answer in plain if isinstance(case, Laid))
         told = [(one, answer) for case, answer in plain for one in (lines(case) if isinstance(case, Listed) else [case])]
-        self._went = went(((one, answer) for one, answer in told if isinstance(one, Line)), self.arranger.layouts, self.odds)
+        self._weights = weighing([(case, answer) for case, answer in plain if isinstance(case, Listed)], self.arranger.layouts, self._lines)
+        self._meant([(one, answer) for one, answer in told if isinstance(one, Line)])
         reached = self.learner.learn(told)
         self.weigher.learn(self.taught)
         joined = [(question, answer) for question, answer in self.taught if self.tree(question) is not None]
         return reached + self.joins.fit([(self.tree(question), self.settling(question), answer) for question, answer in joined], modes=2)  # type: ignore[misc]
+
+    def _meant(self, told: Sequence[tuple[Line, Hashable]]) -> None:
+        """Take what each word of these lines went with (``went``); lines proposed before are proposed anew."""
+        for case in [case for case in self._proposed if isinstance(case, Line)]:
+            del self._proposed[case]
+        self._went = went(told, self.arranger.layouts, self.odds)
+
+    def _lines(self, told: Sequence[tuple[Line, Hashable]]) -> Signed[Line]:
+        """A learner taught these lines alone, for judging lines it was not taught (``listed.weighing``)."""
+        self._meant(told)
+        learner = self._learner()
+        learner.learn(told)
+        return learner  # type: ignore[return-value]
 
     def says(self, question: Question) -> str | None:
         """The answer with the most belief behind it; where no reading gives one, the answer whose look weighs
@@ -578,5 +593,6 @@ class Reasoner:
         if tree is not None:
             return self.joins.says(tree, self.settling(question))
         case = self.met(question)
-        said = believed(case, self.learner) if isinstance(case, Listed) else self.learner.says(case)
+        marks = agreeing(stated(case, self.arranger.layouts), len(case.options)) if isinstance(case, Listed) and self._weights[1] else None
+        said = believed(case, self.learner, self._weights, marks) if isinstance(case, Listed) else self.learner.says(case)
         return said if isinstance(said, str) else self.weigher.says(question)

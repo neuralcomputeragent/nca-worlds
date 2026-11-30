@@ -157,11 +157,26 @@ lines or the one that fails one is learned under its words. A meaning with "hold
 "fails" are offered for the same answers; before any answer a line is taken to hold in the answer wanted, two
 to one.
 
+Most of what a question lays down is in no line that can be read so, and it still shows in the answers.
+Where the answer wanted keeps what is laid down and each other answer breaks some of it, the answer wanted
+says of most things what most of the answers say. `stated` takes every statement of one or two of the things
+listed that the answers do not agree on, under each layout a list can show, whoever wrote no line of it, and
+`agreeing` marks each answer by the share of the other answers that say as it does, summed over those
+statements and set against the other answers of the question.
+
+How much the lines count and how much that mark is learned from answers (`weighing`). The questions answered
+are halved by a fixed shuffle, a learner taught the lines of one half reads the lines of the other, and the two
+weights are those under which the answers wanted are likeliest, held back toward nought; so the lines are
+judged by answers they were not fitted to. The lines' weight is not let under nought: lines found to foretell
+nothing drop out, and the mark answers.
+
 On made-up words 60 of 60 asked after 40 taught for orders (three lines true of a hidden order of five, four
-orders listed), for both askings and with a word more in every frame asked about, and 59 or 60 of 60 for
-choices after 60 taught. On ordinary prose it stands at chance: a relation of two things strikes out one
-answer in three and fails in the right answer in one sentence in five, which leaves too little in a sentence
-to learn its words from answers.
+orders listed), for both askings and with a word more in every frame asked about, 59 or 60 of 60 for
+choices after 60 taught, and 54 of 60 or more, from 30 taught, where no line is read at all and the other
+orders are made from the one wanted by moving two things. On ordinary prose the lines as read foretell
+nothing (a relation of two things strikes out one answer in three and fails in the right answer in one
+sentence in five, which leaves too little in a sentence to learn its words from answers) and their weight
+comes out near nought; the mark of agreement answers a third of such questions where chance is a fifth.
 
 ## Answers weighed
 
@@ -207,7 +222,8 @@ questions read, for a frame. For
 the weigher: its eleven measured marks, the three hundred words, and the rule and size of a family. For
 answers that list the things: that commas set things apart, that a list shows a row by its order and a choice
 by what it lists, that a thing stands in a line as it is written in the answers, that a line is taken to
-hold in the answer wanted two to one before any answer, and that a word means one thing in all its sentences. Which parts of a way lead, in the core's sense: all
+hold in the answer wanted two to one before any answer, that a word means one thing in all its sentences, the
+mark of agreement among the answers (its weight is learned), and the halving by which the lines are judged. Which parts of a way lead, in the core's sense: all
 but the tie, the echo and the naming; so before any answer a reading favours the one answer it sets apart.
 Sentences of ordinary prose are read only where the answers list the things, and there only by single words;
 elsewhere a frame is a whole sentence less its things, and a sentence met once teaches nothing.

@@ -7,7 +7,7 @@ from itertools import permutations
 from random import Random
 
 from nca_worlds.arranged import chosen, groups, row
-from nca_worlds.listed import lines, listed, tells, ways
+from nca_worlds.listed import agreeing, leaning, lines, listed, stated, tells, ways
 from nca_worlds.reasoner import Question, Reasoner
 
 SOUNDS = ("ba", "de", "fi", "go", "hu", "ka", "le", "mi", "no", "pu", "ra", "se", "ti", "vo", "zu")
@@ -143,4 +143,51 @@ def test_what_a_line_says_of_things_chosen_is_learned_from_which_list_is_right()
     asked = [picked(rng) for _ in range(60)]
     for question, _ in asked:
         reasoner.read(question)
+    assert sum(reasoner.says(question) == answer for question, answer in asked) >= 54
+
+
+def moved(rng: Random) -> tuple[Question, str]:
+    """Six things in a hidden order of which no line speaks. Four orders are offered: the hidden one and three
+    made from it by changing the places of two things, as an answer that breaks one thing laid down is made
+    from the one that keeps all."""
+    names: list[str] = []
+    while len(names) < 6:
+        name = "".join(rng.choice(SOUNDS) for _ in range(4))
+        if name not in names:
+            names.append(name)
+    rng.shuffle(names)
+    offered = [list(names)]
+    for first, second in rng.sample([(a, b) for a in range(6) for b in range(a + 1, 6)], 3):
+        other = list(names)
+        other[first], other[second] = other[second], other[first]
+        offered.append(other)
+    rng.shuffle(offered)
+    return ((), "wug lom", tuple(", ".join(order) for order in offered)), ", ".join(names)
+
+
+def test_how_far_the_other_answers_say_as_an_answer_does_is_marked_and_weighed_by_what_answers_taught() -> None:
+    case = listed(((), "which", ("Ka, Zu, Pem, Mo, Li", "Ka, Pem, Zu, Mo, Li", "Zu, Ka, Pem, Mo, Li", "Ka, Zu, Pem, Li, Mo")))
+    assert case is not None and case.lines == ()
+    found = stated(case, (row(), chosen()))
+    assert all(0 < sum(each) < 4 for _, each in found), "only what the answers do not agree on is taken"
+    marks = agreeing(found, 4)
+    assert marks[0] > max(marks[1:]) and abs(sum(marks)) < 1e-9, "the first is one change from each of the others, they two from each other"
+    same = listed(((), "which", ("Ka, Zu", "Ka, Zu")))
+    assert same is not None and agreeing(stated(same, (row(), chosen())), 2) == [0.0, 0.0]
+    rows = [[mark] for mark in marks]
+    assert leaning([]) == [0.0] and leaning([(rows, 0)] * 20)[0] > 1.0 and leaning([(rows, 1)] * 20)[0] < 0.0
+    assert abs(leaning([(rows, at) for at in range(4)] * 30)[0]) < 0.2, "answers wanted that are marked no higher than the rest teach no weight"
+    both = [[mark, float(at == 2)] for at, mark in enumerate(marks)]
+    first, second = leaning([(both, 0)] * 20)
+    assert first > 1.0 and second < 0.0, "of two marks, the one the answers wanted go with counts and the one they go against counts against"
+
+
+def test_what_no_line_says_still_shows_where_the_other_answers_are_made_from_the_one_wanted() -> None:
+    rng, reasoner = Random(8), Reasoner(kept={})
+    taught = [moved(rng) for _ in range(30)]
+    asked = [moved(rng) for _ in range(60)]
+    for question, _ in asked:
+        reasoner.read(question)
+    assert sum(reasoner.says(question) == answer for question, answer in asked) == 0, "untaught, nothing is said"
+    reasoner.learn(taught)
     assert sum(reasoner.says(question) == answer for question, answer in asked) >= 54
