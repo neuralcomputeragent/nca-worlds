@@ -145,11 +145,16 @@ with every meaning still allowed for the other frames, explain the answers least
 errors of the best); a layout that explains fewer questions with a frame than another is dropped for it; and
 what is left is weighed by the core's `Signed`, a part for each frame.
 
-Every meaning may be in some reading that explains each answered question it meets and yet in no one reading
-that explains them all, so the meanings are sifted by whole readings as well: one reading of every frame
-together is sought that explains the most answered questions (each frame in turn given its best meaning until
-none gains, from every reading that explains the first questions), and a meaning is kept if some whole reading
-holding it comes within two standard errors of that. A question that shows too many frames for its readings
+Answers may be wrong, and a page may be misread, so no reading need explain every answered question. Each
+question read is a table of the readings of its own frames that explain it, and the whole readings (one
+meaning for every frame) that leave the fewest tables unexplained are sought exactly (`whole.py`): frames are
+given meanings one at a time, and a branch is left once the questions no row can explain any more pass the
+bound. While more questions wait to be read, every meaning is kept that some whole reading holds within the
+most the count of wrong answers may be; where no further question comes within reach, those of the whole
+readings that say no less than the best; at the last, one best reading (of those leaving the fewest
+unexplained, the one whose meanings hold in the smallest share of arrangements) and, for each frame, the
+meanings that cannot be told from its own with the other frames as they are. With one taught answer in ten
+replaced by a wrong one, the workshop's house game from lines stays at 100 of 100. A question that shows too many frames for its readings
 to be looked at waits until the others have left its frames few meanings, so easy questions answered beside
 hard ones bring the hard ones within reach. Of the layouts that explain a frame's questions alike, the one in
 which the answers leave the frame fewest meanings is kept.

@@ -8,9 +8,10 @@ statement of one thing holds: exactly, at most or at least so many) or join two 
 two statements can be true or not together); what the words that count or join mean is learned likewise. Under a reading, the lines of a question leave some of the
 arrangements, and an answer that is itself a statement holds in all of them, in some, or in none. Whether a
 question wants the answer that must hold or one that could is learned as well. Before any answer, a meaning
-under which a frame's own lines, in the questions read, leave no arrangement is dropped; and a meaning that is in
-no reading explaining an answered question, one under which the right answer alone must hold, or alone could,
-is dropped as well, question after question until nothing changes.
+under which a frame's own lines, in the questions read, leave no arrangement more often than a few misread
+questions would is dropped. A reading explains an answered question when under it the right answer alone must
+hold, or alone could; answers may be wrong, so the meanings kept are those of the whole readings, one meaning
+for every frame, that leave the fewest answered questions unexplained (``whole``).
 
 Arrangements are kept as the bits of one whole number, so that what several statements leave together is one
 ``and``. Nothing here knows what any word says.
@@ -22,12 +23,13 @@ from itertools import product
 from math import prod
 from typing import Any
 
+import numpy as np
 from nca.learning.signs import Way
 
 from .laid import COUNTS, JOINS, Laid, Statement, _Seen
 from .laid import keys as keyed
 from .layouts import APART, Layout
-from .whole import FITS, Fit, Key, band, whole
+from .whole import FITS, Fit, Key, band, upper, whole
 
 
 class Arranger:
@@ -46,6 +48,7 @@ class Arranger:
         self._picked: tuple[object, int, list[tuple[Hashable, ...]] | None] = (None, 0, None)
         self._first: dict[str, list[Key]] = {}
         self._passed: dict[str, set[Key]] = {}
+        self._share: dict[tuple[str, Key, Hashable], float] = {}
         self._alive: dict[str, tuple[dict[Key, set[Hashable]], dict[str, set[Fit]], dict[Key, tuple[int, int]]]] = {}
         self._able: dict[Key, set[str]] | None = None
 
@@ -57,6 +60,7 @@ class Arranger:
         self._picked = (None, 0, None)
         self._alive.clear()
         self._passed.clear()
+        self._share.clear()
         self._apart.clear()
         self._met.clear()
         self._lit.clear()
@@ -108,8 +112,8 @@ class Arranger:
         """The meanings a key may have, in a layout, among ``size`` things, before any answer. Words that
         count: exactly, at most or at least so many; words that join: each way two statements can be true or
         not together, but for all and none. A frame: those under which the frame's own lines in the questions
-        read, at most ``looked`` of them, fail to leave any arrangement least often, within two standard
-        errors of the least; for the frames the places are told apart by (``first``), of a meaning and what it
+        read, at most ``looked`` of them, fail to leave any arrangement least often, or no more often than
+        that least allows (``upper``: a question read wrongly may fail under the right meaning); for the frames the places are told apart by (``first``), of a meaning and what it
         becomes when the places are renamed, the first for the first frame, one of the first two for the next."""
         if key[0] in ("count", "join"):
             return list(COUNTS if key[0] == "count" else JOINS)
@@ -131,9 +135,28 @@ class Arranger:
                         held &= seen.holds(line, {key: meaning})
                     fails[meaning] += not held
             least = min(fails.values(), default=0)
-            kept = [meaning for meaning in every if fails[meaning] <= least + band(least, len(mine))]
+            kept = [meaning for meaning in every if fails[meaning] <= max(least + band(least, len(mine)), upper(least, len(mine)))]
             self._base[at] = kept
         return self._base[at]
+
+    def share(self, layout: Layout, key: Key, meaning: Hashable) -> float:
+        """In what share of arrangements a statement with a frame holds under a meaning: by the first
+        question read that says the frame of things by itself, over its arrangements, or over rows of
+        places drawn at random where they are not built. A word that joins: the share of the four ways two
+        statements can be true or not in which it holds; a word that counts: all."""
+        if key[0] == "join":
+            return int(meaning).bit_count() / 4  # type: ignore[call-overload]
+        at = (layout.name, key, meaning)
+        if at not in self._share:
+            self._share[at] = 1.0
+            for case in self.read if key[0] in (1, 2) else ():
+                line = next((line for line in case.lines if keyed(line) == [key]), None)
+                seen = self.seen(case, layout)
+                if line is not None and (seen.models is not None or seen.narrow) and (key[0] == 2 or meaning in seen.one):
+                    rows = seen.models if seen.models is not None else np.random.default_rng(0).integers(0, layout.places, (512, seen.size), dtype=np.int8)
+                    self._share[at] = float(seen.array(line, {key: meaning}, rows).mean()) if len(rows) else 1.0
+                    break
+        return self._share[at]
 
     def readings(self, case: Laid, layout: Layout, choices: Sequence[Sequence[Hashable]], wide: int = 1,
                  seen: _Seen | None = None, tries: int = 40) -> Iterable[tuple[tuple[Hashable, ...], int, dict[str, int]]]:
@@ -234,9 +257,10 @@ class Arranger:
         """What the answers so far leave, in a layout: for each frame its meanings, and for each sentence
         asking whether it wants what must hold, what need not, what could or what cannot. A reading explains
         an answered question when, under it and one of those four, the right answer is the one answer given.
-        A meaning in no reading that explains a question is counted against there; the meanings counted
-        against least often, within two standard errors, are kept; and so again until nothing changes; then
-        by whole readings (``whole``). The questions with the fewest readings are taken first (at most
+        Each question read is a table of the readings of its own frames that explain it, and the meanings
+        kept are those of the whole readings leaving the fewest tables unexplained (``whole``): widely while
+        more questions wait, by what says most where none comes within reach, and at the last one reading
+        with what cannot be told from it. The questions with the fewest readings are taken first (at most
         ``looked``, then eight times as many whenever none is left within that), so that what they settle
         shortens the rest. A question with more readings than can be looked at waits until
         what the others leave of its frames brings it within reach; one with more arrangements than can
@@ -329,7 +353,7 @@ class Arranger:
         self._apart[layout.name] = frozenset(key for key, kept in frames.items() if kept == {APART})
         waiting = [(at, one) for at, one in enumerate(self.told) if at not in set(done)]
         tabled: list[int] = []
-        reach = self.looked
+        reach, strict = self.looked, False
         while waiting:
             later = []
             for at, (case, answer) in waiting:
@@ -363,38 +387,20 @@ class Arranger:
                     frames.setdefault(key, set()).update(choice)
                 asks.setdefault(case.asked, set(FITS))
             if len(later) == len(waiting):
-                if reach >= self.wide * self.most:
+                if reach < self.wide * self.most:
+                    reach *= 8
+                elif strict:
                     break
-                reach *= 8
+                else:
+                    strict, reach = True, self.looked
+                    whole(frames, asks, tables, "stuck", lambda key, meaning: self.share(layout, key, meaning))
+                    self._apart[layout.name] = frozenset(key for key, kept in frames.items() if kept == {APART})
                 continue
-            waiting = later
-            for _ in range(8):
-                against: dict[Hashable, dict[Hashable, int]] = {key: dict.fromkeys(kept, 0) for key, kept in [*frames.items(), *asks.items()]}
-                met: dict[Hashable, int] = dict.fromkeys(against, 0)
-                for keys, choices, asked, found in tables:
-                    if not found:
-                        continue
-                    live = [(given, fits & asks[asked]) for given, fits in found
-                            if fits & asks[asked] and all(meaning in frames[key] for key, meaning in zip(keys, given, strict=True))]
-                    for at, key in enumerate(keys):
-                        met[key] += 1
-                        backed = {given[at] for given, _ in live}
-                        for meaning in frames[key] & choices[at]:
-                            against[key][meaning] += meaning not in backed
-                    met[asked] += 1
-                    backed = {fit for _, fits in live for fit in fits}
-                    for fit in asks[asked]:
-                        against[asked][fit] += fit not in backed
-                changed = False
-                for key, counts in against.items():
-                    least = min(counts.values(), default=0)
-                    kept = {one for one, count in counts.items() if count <= least + band(least, met[key])}
-                    mine = frames if key in frames else asks
-                    if kept != mine[key]:  # type: ignore[index]
-                        mine[key], changed = kept, True  # type: ignore[index]
-                if not changed:
-                    break
-            whole(frames, asks, tables)
+            waiting, strict = later, False
+            whole(frames, asks, tables, "more" if later else "last", lambda key, meaning: self.share(layout, key, meaning))
+            self._apart[layout.name] = frozenset(key for key, kept in frames.items() if kept == {APART})
+        if waiting and tables:
+            whole(frames, asks, tables, "last", lambda key, meaning: self.share(layout, key, meaning))
             self._apart[layout.name] = frozenset(key for key, kept in frames.items() if kept == {APART})
         lost: dict[Key, tuple[int, int]] = {}
         met_: dict[Key, set[int]] = {}

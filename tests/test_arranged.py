@@ -246,10 +246,11 @@ def test_a_rule_nobody_says_is_learned_as_what_a_word_for_a_kind_means() -> None
 def test_what_easy_questions_settle_brings_hard_ones_within_reach() -> None:
     """Groups in a row, with words for just before and somewhere before. A question shows too many words for
     all its readings to be looked at; beside answered questions with fewer words it is read once those have
-    left its other words few meanings. Alone the hard questions teach nothing."""
+    left its other words few meanings. Alone the hard questions are learned as well, from the few of them
+    within reach: the whole readings leaving the fewest unexplained are sought exactly."""
     rng = Random(5)
     easy = [dwelt(rng, False) for _ in range(60)]
     read, shown, asked = ([dwelt(rng, True) for _ in range(count)] for count in (40, 30, 40))
     layouts = (groups(3), ranked(3))
     assert taught(Reasoner(kept={}, layouts=layouts), easy[:30] + read, easy[30:] + shown, asked) >= 38
-    assert taught(Reasoner(kept={}, layouts=layouts), read, shown, asked) < 30
+    assert taught(Reasoner(kept={}, layouts=layouts), read, shown, asked) >= 38
