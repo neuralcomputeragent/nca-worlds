@@ -142,8 +142,7 @@ def row(most: int = 8) -> Layout:
 
 def groups(count: int, most: int = 9) -> Layout:
     """So many groups, any number of things in each. Two things: in the same group or not. One thing: in this
-    group, or, where there are more than two groups, not in it. Where the groups are two, a list of things
-    shows the things listed in the first and every other thing in the second."""
+    group, or, where there are more than two groups, not in it."""
     def one(size: int) -> dict[Hashable, Place]:
         out: dict[Hashable, Place] = {}
         for group in range(count):
@@ -155,11 +154,22 @@ def groups(count: int, most: int = 9) -> Layout:
     def renamed(meaning: Hashable, size: int) -> Sequence[Hashable]:
         return [(meaning[0], group) for group in range(count) if group != meaning[1]] if isinstance(meaning, tuple) else ()
 
+    return Layout(f"groups{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None,
+                  {"same": lambda a, b: a == b, "other": lambda a, b: a != b}, one, renamed)
+
+
+def chosen() -> Layout:
+    """Things chosen or left out, as a list of some of them shows: no arrangement is tried. Two things: each
+    way their being chosen can be true or not together, but for all and none, numbered as the joinings are.
+    One thing: chosen, or left out."""
+    def both(way: int) -> Places:
+        return lambda a, b: bool(way >> (int(a == 0) | int(b == 0) << 1) & 1)  # type: ignore[return-value]
+
     def listed(found: Sequence[str], things: Sequence[str]) -> dict[str, int] | None:
         return {thing: int(thing not in found) for thing in things}
 
-    return Layout(f"groups{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None,
-                  {"same": lambda a, b: a == b, "other": lambda a, b: a != b}, one, renamed, listed if count == 2 else None)
+    return Layout("chosen", lambda size: None, {way: both(way) for way in range(1, 15)},
+                  lambda size: {("in", 0): lambda a: a == 0, ("in", 1): lambda a: a == 1}, lambda meaning, size: (), listed)
 
 
 def _bits(held: np.ndarray) -> int:

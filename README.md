@@ -135,22 +135,33 @@ left out, in lines and in what is laid out: it teaches nothing and its readings 
 
 ## Answers that list the things
 
-Where every answer offered lists things set apart by commas, an answer is itself an arrangement: the things in
-a row in the order listed, and the group of the things listed. `listed` then tries nothing. A line showing one
-or two of the things listed holds in an answer's arrangement or fails there. The meanings of one line are
-rivals, but the lines of a question hold together: each line is a case of its own for the learner, a way of
-answering being what the line's frame means and whether the line holds, offered for every answer of which that
-is so; and an answer is believed by the product of what the lines give it. The core shares the belief in a
-meaning among the answers it gives, so a meaning holding in every answer favours none. A frame's meaning is
-made of its words' pieces, as above, so a sentence met once is read by what its words meant in other
-sentences. Whether the sentence asking wants the answer that keeps the lines or the one that fails one is
-learned under its words. A meaning with "holds" and its opposite with "fails" are offered for the same
-answers; before any answer a line is taken to hold in the answer wanted, two to one.
+Where the answers offered list things set apart by commas, an answer is itself an arrangement, and `listed`
+tries nothing. A list shows a row, by its order, and a choice, by what it lists: in the layout `chosen` a line
+of two things may mean any of the fourteen ways their being chosen can be true or not together (where the
+first is chosen so is the second; not both; at least one), a line of one thing that it is chosen or left out.
+A line showing one or two of the things listed holds in an answer's arrangement or fails there; a meaning that
+cannot be judged in every answer is not offered. The meanings of one line are rivals, but the lines of a
+question hold together: each line is a case of its own for the learner, a way of answering being what the
+line's frame means and whether the line holds, offered for every answer of which that is so; and an answer is
+believed by the product of what the lines give it. The core shares the belief in a meaning among the answers
+it gives, so a meaning holding in every answer favours none.
 
-On made-up words (three lines true of a hidden order of five, four orders listed) 60 of 60 asked after 40
-taught, for both askings, and 59 or 60 with a word more in every frame asked about. On ordinary prose it
-stands a few points over chance: a word's plain meaning fails in one sentence in five, and most rules written
-in prose are not one relation between two of the things listed.
+Credit shared question by question lets a frame mean one thing here and another there, and then two strict
+meanings, each holding in some questions, explain the answers better than the one loose meaning that holds in
+all. So a word is first taken to mean one thing in all its sentences (`went`): it keeps the meanings under
+which the right answers of all the lines showing it are likeliest, within odds of twenty, a line's right
+answer having the chance `(1 - e) / h` under a meaning that holds in it and in `h` answers and `e / f` under
+one that fails in it and in `f`. A line is offered what some word of its frame keeps. Among those, a frame's
+meaning is made of its words' pieces, as above. Whether the sentence asking wants the answer that keeps the
+lines or the one that fails one is learned under its words. A meaning with "holds" and its opposite with
+"fails" are offered for the same answers; before any answer a line is taken to hold in the answer wanted, two
+to one.
+
+On made-up words 60 of 60 asked after 40 taught for orders (three lines true of a hidden order of five, four
+orders listed), for both askings and with a word more in every frame asked about, and 59 or 60 of 60 for
+choices after 60 taught. On ordinary prose it stands at chance: a relation of two things strikes out one
+answer in three and fails in the right answer in one sentence in five, which leaves too little in a sentence
+to learn its words from answers.
 
 ## Answers weighed
 
@@ -192,9 +203,9 @@ asking may want; the three ways of counting and the fourteen joinings; that the 
 shows; the renaming of places under which a layout answers alike; the bar of three questions, and of one in
 five hundred, for a frame. For
 the weigher: its eleven measured marks, the three hundred words, and the rule and size of a family. For
-answers that list the things: that commas set things apart, that a list shows a row by its order and a group
-by what it lists, that a thing stands in a line as it is written in the answers, and that a line is taken to
-hold in the answer wanted two to one before any answer. Which parts of a way lead, in the core's sense: all
+answers that list the things: that commas set things apart, that a list shows a row by its order and a choice
+by what it lists, that a thing stands in a line as it is written in the answers, that a line is taken to
+hold in the answer wanted two to one before any answer, and that a word means one thing in all its sentences. Which parts of a way lead, in the core's sense: all
 but the tie, the echo and the naming; so before any answer a reading favours the one answer it sets apart.
 Sentences of ordinary prose are read only where the answers list the things, and there only by single words;
 elsewhere a frame is a whole sentence less its things, and a sentence met once teaches nothing.

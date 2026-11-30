@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from itertools import permutations
 from random import Random
 
-from nca_worlds.arranged import groups, row
+from nca_worlds.arranged import chosen, groups, row
 from nca_worlds.listed import lines, listed, tells, ways
 from nca_worlds.reasoner import Question, Reasoner
 
@@ -58,15 +58,19 @@ def test_a_question_whose_answers_are_lists_is_its_lines_about_the_things_listed
     assert found.options[0] == ("Mo Dil, Ka, Zu, Pem", ("Mo Dil", "Ka", "Zu", "Pem"))
     first, second = lines(found)
     assert second.things == ("Zu",) and second.frame == "if _ is first which holds"
-    proposed = ways(first, (row(), groups(2), groups(3)))
+    proposed = ways(first, (row(), groups(2), chosen()))
     before = [option for way, option in proposed if way == ((("means", 2, "_ stands before _"), ("row", "before")), ("echo", ("listed", True)))]
     assert before == ["Mo Dil, Ka, Zu, Pem"] and tells(proposed, 3)
-    assert all(way[0][1][0] == "row" for way, _ in proposed), "the answers list the same things: groups tell nothing apart"
+    assert all(way[0][1][0] == "row" for way, _ in proposed), "the answers list the same things: none is chosen over another"
     assert listed((question[0], question[1], ("Ka stands before Zu", "Zu is last"))) is None
     some = listed((("Ka is there",), "which", ("Ka, Zu", "Zu, Pem", "Ka, Pem")))
     assert some is not None
-    there = [option for way, option in ways(lines(some)[0], (row(), groups(2))) if way == ((("means", 1, "_ is there"), ("groups2", ("in", 0))), ("echo", ("listed", True)))]
+    there = [option for way, option in ways(lines(some)[0], (row(), chosen())) if way == ((("means", 1, "_ is there"), ("chosen", ("in", 0))), ("echo", ("listed", True)))]
     assert there == ["Ka, Zu", "Ka, Pem"]
+    pair = listed((("if Ka is there so is Zu",), "which", ("Ka, Zu", "Zu, Pem", "Ka, Pem")))
+    assert pair is not None and lines(pair)[0].things == ("Ka", "Zu")
+    then = [option for way, option in ways(lines(pair)[0], (chosen(),)) if way == ((("means", 2, "if _ is there so is _"), ("chosen", 0b1101)), ("echo", ("listed", True)))]
+    assert then == ["Ka, Zu", "Zu, Pem"], "where the first is chosen so is the second: only the list with Ka and without Zu fails"
 
 
 def test_what_a_line_means_is_learned_from_which_order_listed_is_right() -> None:
@@ -96,3 +100,47 @@ def test_a_frame_with_a_word_more_is_read_by_what_its_words_meant() -> None:
     alone = sum(reasoner.says(question) == answer for question, answer in asked)
     reasoner.learn(taught)
     assert alone <= 30 and sum(reasoner.says(question) == answer for question, answer in asked) >= 54
+
+
+CHOICES: dict[str, tuple[int, Callable[[set[str], Sequence[str]], bool]]] = {
+    "sof": (2, lambda picked, of: of[0] not in picked or of[1] in picked),
+    "nub": (2, lambda picked, of: not (of[0] in picked and of[1] in picked)),
+    "eld": (2, lambda picked, of: (of[0] in picked) != (of[1] in picked)),
+    "gan": (1, lambda picked, of: of[0] in picked),
+    "wex": (1, lambda picked, of: of[0] not in picked),
+}
+
+
+def picked(rng: Random) -> tuple[Question, str]:
+    """Six things of which some are chosen, and three lines true of the choice: where the first is chosen so
+    is the second ("sof"), not both ("nub"), one and not the other ("eld"), chosen ("gan"), left out ("wex").
+    Four lists are offered, of which only one keeps every line."""
+    names: list[str] = []
+    while len(names) < 6:
+        name = "".join(rng.choice(SOUNDS) for _ in range(4))
+        if name not in names:
+            names.append(name)
+    every = [{name for at, name in enumerate(names) if bits >> at & 1} for bits in range(1, 63)]
+    while True:
+        hidden = rng.choice(every)
+        said = [(frame, tuple(rng.sample(names, count))) for frame, (count, _) in CHOICES.items() for _ in range(6)]
+        true = sorted({one for one in said if CHOICES[one[0]][1](hidden, one[1])})
+        if len(true) < 3:
+            continue
+        told = rng.sample(true, 3)
+        lose = [one for one in every if not all(CHOICES[frame][1](one, of) for frame, of in told)]
+        if len(lose) >= 3:
+            break
+    offered = [hidden, *rng.sample(lose, 3)]
+    rng.shuffle(offered)
+    text = tuple(" ".join((of[0], frame, *of[1:])) for frame, of in told)
+    return (text, "wug lom", tuple(", ".join(sorted(one)) for one in offered)), ", ".join(sorted(hidden))
+
+
+def test_what_a_line_says_of_things_chosen_is_learned_from_which_list_is_right() -> None:
+    rng, reasoner = Random(7), Reasoner(kept={})
+    reasoner.learn([picked(rng) for _ in range(60)])
+    asked = [picked(rng) for _ in range(60)]
+    for question, _ in asked:
+        reasoner.read(question)
+    assert sum(reasoner.says(question) == answer for question, answer in asked) >= 54

@@ -38,13 +38,13 @@ from random import Random
 
 from nca.learning.signs import Part, Signed, Way
 
-from .arranged import Arranger, Laid, Layout, groups, laid, simple
+from .arranged import Arranger, Laid, Layout, chosen, groups, laid, simple
 from .arranged import row as rows
 from .beside import Beside, Same, fitted
 from .found import bound, found, row
 from .frames import Frames, words
 from .joined import Joins, Leaf, Node, Truth, parse
-from .listed import Line, Listed, believed, lines, listed
+from .listed import Line, Listed, believed, kept, lines, listed, went
 from .listed import ways as listings
 from .marks import Weigher
 from .pieces import first, made
@@ -83,7 +83,7 @@ class Reasoner:
         self.frames, self.most, self.sample, self.seed, self.odds, self.rare = Frames(), most, sample, seed, odds, rare
         self.worlds = worlds() if kept is None else kept
         self.every = {**(found(known=tuple(self.worlds.values())) if tried is None else tried), **self.worlds}
-        self.arranger = Arranger((rows(), groups(2), groups(3)) if layouts is None else layouts, most)
+        self.arranger = Arranger((rows(), groups(2), groups(3), chosen()) if layouts is None else layouts, most)
         self.built: dict[str, Beside] = {}
         self.read_: list[Question] = []
         self.taught: list[tuple[Question, str]] = []
@@ -93,6 +93,7 @@ class Reasoner:
         self._trees: dict[Question, Node | None] = {}
         self.hold = hold
         self._signs: dict[Case | Laid | Line, frozenset[str]] = {}
+        self._went: dict[tuple[int, str], frozenset[Hashable]] = {}
         self._proposed: dict[Case | Laid | Line, list[tuple[Way, Hashable]]] = {}
         self._like: dict[Case, dict[str, tuple[str, bool] | None]] = {}
         self._offered: dict[tuple[str, ...], list[Reading]] = {}
@@ -485,7 +486,7 @@ class Reasoner:
         if isinstance(case, Line):
             if case not in self._proposed:
                 self._signs[case] = frozenset(case.asked.split())
-                self._proposed[case] = listings(case, self.arranger.layouts)
+                self._proposed[case] = kept(case, listings(case, self.arranger.layouts), self._went)
             return self._proposed[case]
         if isinstance(case, Laid):
             if case not in self._proposed:
@@ -562,7 +563,9 @@ class Reasoner:
         self.learner = self._learner()
         plain = [(self.met(question), answer) for question, answer in self.taught if self.tree(question) is None]
         self.arranger.tell((case, answer) for case, answer in plain if isinstance(case, Laid))
-        reached = self.learner.learn((one, answer) for case, answer in plain for one in (lines(case) if isinstance(case, Listed) else [case]))
+        told = [(one, answer) for case, answer in plain for one in (lines(case) if isinstance(case, Listed) else [case])]
+        self._went = went(((one, answer) for one, answer in told if isinstance(one, Line)), self.arranger.layouts, self.odds)
+        reached = self.learner.learn(told)
         self.weigher.learn(self.taught)
         joined = [(question, answer) for question, answer in self.taught if self.tree(question) is not None]
         return reached + self.joins.fit([(self.tree(question), self.settling(question), answer) for question, answer in joined], modes=2)  # type: ignore[misc]
