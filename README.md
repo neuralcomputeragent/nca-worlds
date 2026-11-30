@@ -228,15 +228,16 @@ does without them. The sifting drops a reading that a single question contradict
 costs it the right reading until answers come, and answers bring back only readings never contradicted. A page
 of text is read into words only within one size of type.
 
-For things arranged: the two layouts and the relations of places listed above; the four things a sentence
-asking may want; the three ways of counting and the fourteen joinings; that the things are those the question
-shows; the renaming of places under which a layout answers alike; the bar of one in five hundred of the
-questions read, for a frame. For
-the weigher: its eleven measured marks, the three hundred words, and the rule and size of a family. For
-answers that list the things: that commas set things apart, that a list shows a row by its order and a choice
-by what it lists, that a thing stands in a line as it is written in the answers, that a line is taken to
-hold in the answer wanted two to one before any answer, that a word means one thing in all its sentences, the
-mark of agreement among the answers (its weight is learned), and the halving by which the lines are judged. Which parts of a way lead, in the core's sense: all
-but the tie, the echo and the naming; so before any answer a reading favours the one answer it sets apart.
-Sentences of ordinary prose are read only where the answers list the things, and there only by single words;
-elsewhere a frame is a whole sentence less its things, and a sentence met once teaches nothing.
+For things arranged: the two layouts and the relations of places listed above; the four things a sentence asking
+may want; the three ways of counting and the fourteen joinings; that the things are those the question shows;
+the renaming of places under which a layout answers alike; the bar of one in five hundred of the questions read,
+for a frame. For statements joined: that a joining makes one truth of one or two, and the 65,536 assignments
+tried at once. For the weigher: its eleven measured marks, the three hundred words, and the rule and size of a
+family. For answers that list the things: that commas set things apart, that a list shows a row by its order and
+a choice by what it lists, that a thing stands in a line as it is written in the answers, that a line is taken
+to hold in the answer wanted two to one before any answer, that a word means one thing in all its sentences, the
+mark of agreement among the answers (its weight is learned), and the halving by which the lines are judged.
+Which parts of a way lead, in the core's sense: all but the tie, the echo and the naming; so before any answer a
+reading favours the one answer it sets apart. Sentences of ordinary prose are read only where the answers list
+the things, and there only by single words; elsewhere a frame is a whole sentence less its things, and a
+sentence met once teaches nothing.
