@@ -6,8 +6,9 @@ them with words between. A statement is true where its meaning follows from the 
 where its meaning cannot hold with them, and open otherwise. The words around bracketed parts are a joining; a
 joining of one or two parts may mean any way of making one truth from one or two, and where a part is open the
 whole is true or false only if it is so whichever way the part falls. Which way each joining means, and which
-answer goes with true, false and open, are those that fit the most answered questions. Nothing here knows any
-joining word.
+answer goes with true, false and open, are those that fit the most answered questions. Few answers leave many
+such assignments, and none of them is to be believed over another: a new question gets the answer that most of
+them give. Nothing here knows any joining word.
 """
 from __future__ import annotations
 
@@ -15,6 +16,9 @@ import re
 from collections import Counter
 from collections.abc import Callable, Sequence
 from itertools import product
+from math import prod
+
+import numpy as np
 
 Leaf = tuple[str, str, str]
 Node = tuple[str, tuple["Node | Leaf", ...]]
@@ -75,17 +79,47 @@ def settle(node: Node | Leaf, leaf: Callable[[Leaf], Truth], means: dict[str, in
 
 
 class Joins:
-    """What the joinings mean and which answer goes with true, false and open, fitted to answered questions."""
+    """What the joinings mean and which answer goes with true, false and open, fitted to answered questions.
 
-    def __init__(self) -> None:
+    Every assignment of a way to each joining is scored by how many answered questions it fits, and those that
+    fit the most answer a new question together, each with one voice. Where the assignments are more than
+    ``most``, one that fits best is found by changing one joining at a time and answers alone."""
+
+    def __init__(self, most: int = 1 << 16) -> None:
+        self.most = most
+        self.sizes: dict[str, int] = {}
+        self.answers: list[str] = []
+        self.best: np.ndarray | None = None
+        self.goes: np.ndarray | None = None
         self.means: dict[str, int] = {}
         self.answer: dict[Truth, str] = {}
         self.strip: frozenset[str] = frozenset()
         self.mode = 0
 
+    def table(self, tree: Node, leaf: Callable[[Leaf], Truth]) -> np.ndarray | None:
+        """What a tree comes to under every assignment (0 false, 1 true, 2 open): an axis for each joining
+        fitted, of length one for those the tree has not; ``None`` where the tree has a joining never met."""
+        own = sorted({" ".join(word for word in said.split() if word not in self.strip) for said, _ in joinings(tree)})
+        if any(name not in self.sizes for name in own):
+            return None
+        truths: dict[Leaf, Truth] = {}
+
+        def known(statement: Leaf) -> Truth:
+            if statement not in truths:
+                truths[statement] = leaf(statement)
+            return truths[statement]
+
+        out = np.empty([size if name in own else 1 for name, size in self.sizes.items()], dtype=np.int8)
+        for ways in product(*(range(self.sizes[name]) for name in own)):
+            means = dict(zip(own, ways, strict=True))
+            truth = settle(tree, known, means, self.strip)
+            out[tuple(means.get(name, 0) for name in self.sizes)] = 2 if truth is None else int(truth)
+        return out
+
     def fit(self, asked: Sequence[tuple[Node, Settling, str]], modes: int = 1) -> int:
         """Fit to trees with their answers; each comes with its settling of statements, one for every way
         statements may be read. Gives how many of them the fit answers rightly."""
+        self.best = self.goes = None
         if not asked:
             return 0
         tops = [set(tree[0].split()) for tree, _, _ in asked]
@@ -97,6 +131,26 @@ class Joins:
         names = sorted(arity)
         if any(parts > 2 for parts in arity.values()):
             return 0
+        self.sizes = {name: 1 << (1 << arity[name]) for name in names}
+        if prod(self.sizes.values()) > self.most:
+            return self.climbed(asked, names, arity, modes)
+        self.answers = sorted({answer for _, _, answer in asked})
+        best = -1
+        for mode in range(modes):
+            counts = np.zeros((3, len(self.answers), *self.sizes.values()), dtype=np.int32)
+            for tree, settling, answer in asked:
+                table = self.table(tree, settling(mode))
+                for truth in range(3):
+                    counts[truth, self.answers.index(answer)] += table == truth
+            most = counts.max(axis=1)
+            score = most.sum(axis=0)
+            if int(score.max()) > best:
+                best, self.mode = int(score.max()), mode
+                self.best, self.goes = score == best, np.where(most > 0, counts.argmax(axis=1), -1)
+        return best
+
+    def climbed(self, asked: Sequence[tuple[Node, Settling, str]], names: Sequence[str], arity: dict[str, int], modes: int) -> int:
+        """One assignment that fits best, found from sixteen starts by changing one joining at a time."""
         best = -1
         for mode in range(modes):
             leaves = [(tree, settling(mode), answer) for tree, settling, answer in asked]
@@ -131,7 +185,14 @@ class Joins:
 
     def says(self, tree: Node, settling: Settling) -> str | None:
         """The answer for a tree, or ``None`` where a joining of it was never met or nothing was fitted."""
-        try:
-            return self.answer.get(settle(tree, settling(self.mode), self.means, self.strip))
-        except KeyError:
+        if self.best is None or self.goes is None:
+            try:
+                return self.answer.get(settle(tree, settling(self.mode), self.means, self.strip))
+            except KeyError:
+                return None
+        table = self.table(tree, settling(self.mode))
+        if table is None:
             return None
+        goes = np.where(table == 0, self.goes[0], np.where(table == 1, self.goes[1], self.goes[2]))
+        votes = np.bincount(goes[self.best & (goes >= 0)], minlength=len(self.answers))
+        return self.answers[int(votes.argmax())] if votes.any() else None

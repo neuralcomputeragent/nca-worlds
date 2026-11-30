@@ -5,7 +5,7 @@ from random import Random
 
 from nca_worlds.beside import axes, on
 from nca_worlds.found import bound, row
-from nca_worlds.joined import parse
+from nca_worlds.joined import Joins, Leaf, Node, Truth, parse
 from nca_worlds.reasoner import Question, Reasoner
 
 SOUNDS = ("ba", "de", "fi", "go", "hu", "ka", "le", "mi", "no", "pu", "ra", "se", "ti", "vo", "zu")
@@ -98,3 +98,28 @@ def test_what_joining_words_do_is_learned_from_answers() -> None:
         reasoner.read(asked)
     reasoner.learn([joined(rng) for _ in range(30)])
     assert sum(reasoner.says(asked) == answer for asked, answer in held) >= 36
+
+
+def twice(rng: Random, n: int) -> tuple[Node, dict[Leaf, Truth], str]:
+    """Three statements joined twice in made-up words, with the truth of each and the answer: a joining holds
+    where both its parts do (``plus``) or where at least one does (``else``)."""
+    leaves: list[Leaf] = [(f"a{n}{k}", "_ tops _", f"b{n}{k}") for k in range(3)]
+    truths: dict[Leaf, Truth] = {leaf: rng.random() < 0.5 for leaf in leaves}
+    inner, outer = rng.choice(["else", "plus"]), rng.choice(["else", "plus"])
+    first = (truths[leaves[0]] and truths[leaves[1]]) if inner == "plus" else (truths[leaves[0]] or truths[leaves[1]])
+    whole = (first and truths[leaves[2]]) if outer == "plus" else (first or truths[leaves[2]])
+    return (f"what of _ {outer} _", ((f"_ {inner} _", (leaves[0], leaves[1])), leaves[2])), truths, "holds" if whole else "fails"
+
+
+def test_the_assignments_that_fit_few_answers_equally_answer_together() -> None:
+    """Six answers leave many ways the two joinings may be meant. The answer most of those give is right
+    oftener than the answer of the one found first, over twenty draws of forty questions."""
+    totals = [0, 0]
+    for seed in range(20):
+        rng = Random(seed)
+        made = [twice(rng, n) for n in range(46)]
+        for at, most in enumerate((1 << 16, 0)):
+            joins = Joins(most=most)
+            joins.fit([(tree, lambda mode, truths=truths: truths.__getitem__, answer) for tree, truths, answer in made[:6]])
+            totals[at] += sum(joins.says(tree, lambda mode, truths=truths: truths.__getitem__) == answer for tree, truths, answer in made[6:])
+    assert totals[0] >= 620 and totals[0] >= totals[1] + 30, totals

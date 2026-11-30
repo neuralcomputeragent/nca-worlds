@@ -75,7 +75,10 @@ place (a value is as well a group of places: one group within another, two apart
 `joined` parts a sentence asking at its brackets into statements written like lines and the words that join
 them. A statement is true where its meaning follows from the lines of its kind, false where it cannot hold with
 them, open otherwise. A joining of two parts may mean any of the sixteen ways of making one truth of two; which
-it means, and which answer goes with true, false and open, are fitted to the answered questions.
+it means, and which answer goes with true, false and open, are fitted to the answered questions. Few answers
+leave many assignments that fit them equally: all of those answer a new question together, each with one voice
+(`Joins`), and where there are over 65,536 assignments one that fits best is found by changing a joining at a
+time. A question whose joining was never met is answered by the look of its answers.
 
 ## Learning
 

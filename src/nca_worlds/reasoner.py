@@ -592,7 +592,7 @@ class Reasoner:
         most (``marks``); ``None`` where nothing was learned either way."""
         tree = self.tree(question)
         if tree is not None:
-            return self.joins.says(tree, self.settling(question))
+            return self.joins.says(tree, self.settling(question)) or self.weigher.says(question)
         case = self.met(question)
         marks = agreeing(stated(case, self.arranger.layouts), len(case.options)) if isinstance(case, Listed) and self._weights[1] else None
         said = believed(case, self.learner, self._weights, marks) if isinstance(case, Listed) else self.learner.says(case)
