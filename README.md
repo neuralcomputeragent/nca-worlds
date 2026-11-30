@@ -166,6 +166,10 @@ some question with it, and that is kept if at least half the questions with such
 question counts as explained where any of the family explains it. So what is learned on a few places carries
 to more.
 
+A meaning dropped on the first few questions, while the other frames were still open, gets a second look:
+with the other frames as they were left, each meaning a frame may have is counted by the answered questions
+it explains, and if that changes a frame the sifting is run again from there.
+
 A frame settled as "apart" shrinks what is tried: a question with more arrangements than can be built is given
 only those with the things of each such frame in places all different. A question still too large is read
 once with every frame that may yet mean "apart" taken to mean it; if that explains its answer the meaning is

@@ -20,16 +20,16 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from functools import cache
 from itertools import product
-from math import prod, sqrt
+from math import prod
 from typing import NamedTuple
 
 import numpy as np
 from nca.learning.signs import Way
 
 from .layouts import APART, Layout
+from .whole import FITS, Fit, Key, band, whole
 
 Said = tuple[tuple[str, ...], str]
-Key = tuple[Hashable, str]
 
 
 class Count(NamedTuple):
@@ -199,15 +199,6 @@ class _Seen:
         return self._known[key]
 
 
-Fit = tuple[str, bool]
-FITS: tuple[Fit, ...] = (("must", True), ("must", False), ("could", True), ("could", False))
-
-
-def _band(least: int, met: int) -> float:
-    """Two standard errors of a count of ``least`` in ``met``."""
-    return 2 * sqrt(least * (1 - least / max(met, 1)))
-
-
 class Arranger:
     """Gives the ways of answering questions laid out, from the layouts, the questions read and the answers."""
 
@@ -303,7 +294,7 @@ class Arranger:
                         held &= seen.holds(line, {key: meaning})
                     fails[meaning] += not held
             least = min(fails.values(), default=0)
-            kept = [meaning for meaning in every if fails[meaning] <= least + _band(least, len(mine))]
+            kept = [meaning for meaning in every if fails[meaning] <= least + band(least, len(mine))]
             self._base[at] = kept
         return self._base[at]
 
@@ -370,7 +361,7 @@ class Arranger:
         an answered question when, under it and one of those four, the right answer is the one answer given.
         A meaning in no reading that explains a question is counted against there; the meanings counted
         against least often, within two standard errors, are kept; and so again until nothing changes; then
-        by whole readings (``_whole``). A question with more readings than can be looked at waits until
+        by whole readings (``whole``). A question with more readings than can be looked at waits until
         what the others leave of its frames brings it within reach; one with more arrangements than can
         be built is read with every frame that may still set things apart taken to do so, and waits
         if that explains nothing. Last,
@@ -393,9 +384,47 @@ class Arranger:
                 met = set().union(*(best[3].get(key, set()) for key in seeds))
                 if 2 * len(met & set().union(*best[4].values())) < len(met):
                     best = self._sifted(layout, {})
+            again = self._again(layout, best[0], best[1], best[3])
+            if again is not None:
+                best = self._sifted(layout, again)
             self._alive[layout.name] = best[:3]
             self._met[layout.name], self._lit[layout.name], self._apart[layout.name] = best[3:]
         return self._alive[layout.name]
+
+    def _again(self, layout: Layout, frames: dict[Key, set[Hashable]], asks: dict[str, set[Fit]],
+               met: dict[Key, set[int]]) -> dict[Key, set[Hashable]] | None:
+        """A second look at what the sifting dropped. A meaning dropped on the first few questions, while
+        the other frames were still open, never came back. With the other frames as they were left, each
+        meaning a frame may have is counted by the answered questions it explains; those within two
+        standard errors of the most are the frame's meanings. Gives the frames so changed, or ``None``
+        where none is."""
+        out: dict[Key, set[Hashable]] | None = None
+        for key in sorted(frames, key=repr):
+            count: dict[Hashable, int] = {}
+            looked = 0
+            for at in sorted(met.get(key, ())):
+                case, answer = self.told[at]
+                seen = self.seen(case, layout)
+                if seen.models is None:
+                    continue
+                every = self.base(layout, key, seen.size)
+                if set(every) <= frames[key]:
+                    break
+                choices = [every if other == key else sorted(frames[other], key=repr) for other in seen.keys]
+                if self.picked(layout, seen, choices, self.wide) is None:
+                    continue
+                looked += 1
+                where = seen.keys.index(key)
+                good = {given[where] for given, held, told in self.readings(case, layout, choices, self.wide, seen)
+                        if held and any(option == answer and fit in asks[case.asked] for fit, option in self.fits(held, told).items())}
+                for meaning in good:
+                    count[meaning] = count.get(meaning, 0) + 1
+            least = looked - max(count.values(), default=0)
+            kept = {meaning for meaning, right in count.items() if looked - right <= least + band(least, looked)}
+            if kept and kept != frames[key]:
+                out = out or {other: set(left) for other, left in frames.items()}
+                out[key] = kept
+        return out
 
     def _sifted(self, layout: Layout, seeds: dict[Key, set[Hashable]]) -> tuple[
             dict[Key, set[Hashable]], dict[str, set[Fit]], dict[Key, tuple[int, int]], dict[Key, set[int]], dict[Key, set[int]], frozenset[Key]]:
@@ -458,13 +487,13 @@ class Arranger:
                 changed = False
                 for key, counts in against.items():
                     least = min(counts.values(), default=0)
-                    kept = {one for one, count in counts.items() if count <= least + _band(least, met[key])}
+                    kept = {one for one, count in counts.items() if count <= least + band(least, met[key])}
                     mine = frames if key in frames else asks
                     if kept != mine[key]:  # type: ignore[index]
                         mine[key], changed = kept, True  # type: ignore[index]
                 if not changed:
                     break
-            self._whole(frames, asks, tables)
+            whole(frames, asks, tables)
             self._apart[layout.name] = frozenset(key for key, kept in frames.items() if kept == {APART})
         lost: dict[Key, tuple[int, int]] = {}
         met_: dict[Key, set[int]] = {}
@@ -477,56 +506,6 @@ class Arranger:
                 if not dark:
                     lit.setdefault(key, set()).add(at)
         return frames, asks, lost, met_, lit, self._apart[layout.name]
-
-    @staticmethod
-    def _whole(frames: dict[Key, set[Hashable]], asks: dict[str, set[Fit]],
-               tables: list[tuple[list[Key], list[set[Hashable]], str, list[tuple[tuple[Hashable, ...], frozenset[Fit]]]]]) -> None:
-        """Keep, of what is left, the meanings that some one reading of every frame together holds while it
-        explains the most answered questions, within two standard errors. A meaning may be in a reading
-        that explains each question it meets and yet in no one reading that explains them all. The reading
-        explaining most is sought from every reading that explains the first questions, each frame in turn
-        given the meaning under which most are explained until none gains; then each other meaning of each
-        frame is tried in its place, the rest sought again."""
-        looked = [({given: fits for given, fits in found}, keys, asked) for keys, _, asked, found in tables if found]
-        if not looked:
-            return
-        slots: dict[Hashable, list[Hashable]] = {**{key: sorted(kept, key=repr) for key, kept in frames.items()},
-                                                 **{("asks", asked): sorted(kept) for asked, kept in asks.items()}}
-
-        def explained(reading: dict[Hashable, Hashable]) -> int:
-            return sum(reading["asks", asked] in found.get(tuple(reading[key] for key in keys), ()) for found, keys, asked in looked)
-
-        def climbed(reading: dict[Hashable, Hashable], fixed: Hashable = None) -> tuple[int, dict[Hashable, Hashable]]:
-            best = explained(reading)
-            while True:
-                gained = False
-                for slot, choices in slots.items():
-                    if slot == fixed:
-                        continue
-                    for choice in choices:
-                        if choice != reading[slot]:
-                            tried = explained({**reading, slot: choice})
-                            if tried > best:
-                                reading, best, gained = {**reading, slot: choice}, tried, True
-                if not gained:
-                    return best, reading
-
-        plain = {slot: choices[0] for slot, choices in slots.items()}
-        starts = []
-        for found, keys, asked in looked[:4]:
-            for given, fits in list(found.items())[:60]:
-                if all(meaning in slots[key] for key, meaning in zip(keys, given, strict=True)) and fits & set(slots["asks", asked]):
-                    starts.append({**plain, **dict(zip(keys, given, strict=True)), ("asks", asked): min(fits & set(slots["asks", asked]))})
-        best, reading = max((climbed(start) for start in starts or [plain]), key=lambda one: one[0])
-        least = len(looked) - best
-        bar = least + _band(least, len(looked))
-        for slot, choices in slots.items():
-            kept = {choice for choice in choices
-                    if choice == reading[slot] or len(looked) - climbed({**reading, slot: choice}, slot)[0] <= bar}
-            if slot in frames:
-                frames[slot] = kept
-            else:
-                asks[slot[1]] = kept  # type: ignore[index,assignment]
 
     def able(self) -> dict[Key, set[str]]:
         """For each frame of the answered questions, the layouts that leave unexplained the fewest of the
@@ -547,7 +526,7 @@ class Arranger:
                     if met:
                         mine[family] = (len(met - set().union(*(self._lit[name].get(key, set()) for name in names))), len(met))
                 least, most = min(mine.values())
-                even = {family for family, (dark, _) in mine.items() if dark <= least + _band(least, most)}
+                even = {family for family, (dark, _) in mine.items() if dark <= least + band(least, most)}
                 open_ = {family: min(len(self._alive[name][0][key]) for name in kin[family] if key in self._alive[name][0]) for family in even}
                 self._able[key] = {name for family in even if open_[family] == min(open_.values()) for name in kin[family]}
         return self._able
