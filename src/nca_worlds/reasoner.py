@@ -37,7 +37,8 @@ from random import Random
 
 from nca.learning.signs import Part, Signed, Way
 
-from .arranged import Arranger, Laid, laid, simple
+from .arranged import Arranger
+from .laid import Laid, laid, simple
 from .layouts import Layout, chosen, groups
 from .layouts import row as rows
 from .beside import Beside, Same, fitted

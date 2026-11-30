@@ -17,186 +17,17 @@ Arrangements are kept as the bits of one whole number, so that what several stat
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable, Sequence
-from functools import cache
+from collections.abc import Hashable, Iterable, Sequence
 from itertools import product
 from math import prod
-from typing import NamedTuple
+from typing import Any
 
-import numpy as np
 from nca.learning.signs import Way
 
+from .laid import COUNTS, JOINS, Laid, Statement, _Seen
+from .laid import keys as keyed
 from .layouts import APART, Layout
 from .whole import FITS, Fit, Key, band, whole
-
-Said = tuple[tuple[str, ...], str]
-
-
-class Count(NamedTuple):
-    """A statement that counts: the words that count, the things counted among, and the frame of one thing."""
-
-    around: str
-    things: tuple[str, ...]
-    frame: str
-
-
-class Join(NamedTuple):
-    """A statement that joins two: the words around them, and the two, each of one thing or two."""
-
-    around: str
-    first: Said
-    second: Said
-
-
-Statement = Said | Count | Join
-COUNTS: tuple[Hashable, ...] = tuple((how, count) for how in ("exactly", "most", "least") for count in range(4))
-JOINS: tuple[Hashable, ...] = tuple(range(1, 15))
-
-
-def keys(statement: Statement) -> list[Key]:
-    """What must be given a meaning for a statement to say anything: its frame, by how many things it shows;
-    the words that count and the frame counted; the words that join and the frames joined."""
-    if isinstance(statement, Count):
-        return [("count", statement.around), (1, statement.frame)]
-    if isinstance(statement, Join):
-        return [("join", statement.around), *keys(statement.first), *keys(statement.second)]
-    return [(len(statement[0]), statement[1])]
-
-
-class Laid(NamedTuple):
-    """A question whose answers are statements of their own things: its lines that are statements; the frame
-    of the sentence asking; each answer offered with the statement it is; and every thing the question shows
-    anywhere, which are the things there are to place."""
-
-    lines: tuple[Statement, ...]
-    asked: str
-    options: tuple[tuple[str, Statement | None], ...]
-    things: tuple[str, ...]
-
-
-def _bits(held: np.ndarray) -> int:
-    return int.from_bytes(np.packbits(held).tobytes(), "big")
-
-
-def simple(frames: Iterable[str]) -> frozenset[str]:
-    """Of some frames of one or two things, those that are not another of them with words that count, or two
-    others with words that join."""
-    known: set[str] = set()
-    for frame in sorted(set(frames), key=lambda frame: (len(frame.split()), frame)):
-        if 1 <= frame.split().count("_") <= 2 and frame.replace("_", "").strip() and _parted(frame.split(), frozenset(known)) is None:
-            known.add(frame)
-    return frozenset(known)
-
-
-@cache
-def _sizes(known: frozenset[str]) -> tuple[int, ...]:
-    return tuple(sorted({len(frame.split()) for frame in known}))
-
-
-def _parted(said: list[str], known: frozenset[str]) -> tuple[str, str, str, int] | tuple[str, str, int] | None:
-    """A frame as two known frames and the words around them (those words, the two, and how many places the
-    first has), or as a known frame of one thing whose place is several in a row and the words around it
-    (those words, the frame, and where the row starts); ``None`` where it is neither."""
-    size, sizes = len(said), _sizes(known)
-    for start in range(size):
-        for end in (start + long for long in sizes if start + long <= size):
-            first = " ".join(said[start:end])
-            if first not in known:
-                continue
-            for begin in range(end, size):
-                for stop in (begin + long for long in sizes if begin + long <= size):
-                    second = " ".join(said[begin:stop])
-                    rest = [*said[:start], "_", *said[end:begin], "_", *said[stop:]]
-                    if second in known and "_" not in said[:start] + said[end:begin] + said[stop:] and len(rest) > 2:
-                        return " ".join(rest), first, second, first.split().count("_")
-    for start in range(size):
-        run = next((at for at in range(start, size) if said[at] != "_"), size) - start
-        if run >= 2 and (start == 0 or said[start - 1] != "_"):
-            once = [*said[:start], "_", *said[start + run:]]
-            for begin in range(len(once)):
-                for stop in (begin + long for long in sizes if begin + long <= len(once)):
-                    inner, rest = " ".join(once[begin:stop]), [*once[:begin], *once[stop:]]
-                    if inner in known and begin <= start < stop and rest and "_" not in rest:
-                        return " ".join(rest), inner, start
-    return None
-
-
-def stated(things: tuple[str, ...], frame: str, known: frozenset[str]) -> Statement | None:
-    """A sentence, as its things and its frame, as a statement: of one or two things in a known frame; one
-    that counts; one that joins two; or ``None``."""
-    if frame in known:
-        return things, frame
-    found = _parted(frame.split(), known)
-    if found is None:
-        return None
-    if len(found) == 3:
-        return Count(found[0], things, found[1])
-    around, first, second, count = found
-    return Join(around, (things[:count], first), (things[count:], second))
-
-
-def laid(question: tuple[Sequence[str], str, Sequence[str]], split: Callable[[str], Said], known: frozenset[str]) -> Laid | None:
-    """A question as lines and answers that are statements, or ``None`` where no answer offered is a
-    statement of things other than the two the sentence asking shows, or some answer is no statement at all:
-    an answer not read might be the one that must hold, or could. ``known`` are the frames of one or two
-    things that are statements by themselves (``simple``); any other line or answer is a statement where it
-    counts or joins in those frames (``stated``); a line that is none is left out."""
-    asked, frame = split(question[1])
-    pair = {asked[0], asked[-1]} if asked else set()
-    answers = [(option, *split(option)) for option in question[2]]
-    if not any(things and words.replace("_", "").strip() and set(things) != pair for _, things, words in answers):
-        return None
-    read = [split(line) for line in question[0]]
-    lines = tuple(one for one in (stated(things, words, known) for things, words in read) if one is not None)
-    shown = {thing for things, _ in read for thing in things} | set(asked) | {thing for _, things, _ in answers for thing in things}
-    options = tuple((option, stated(things, words, known)) for option, things, words in answers)
-    return None if any(statement is None for _, statement in options) else Laid(lines, frame, options, tuple(sorted(shown)))
-
-
-class _Seen:
-    """One question in one layout: its things, the arrangements, and which of them each statement holds in."""
-
-    def __init__(self, case: Laid, layout: Layout, apart: frozenset[Key] = frozenset()) -> None:
-        self.said = [*case.lines, *(statement for _, statement in case.options if statement is not None)]
-        self.where = {thing: n for n, thing in enumerate(case.things)}
-        self.size, self.layout, self.models = len(case.things), layout, layout.models(len(case.things))
-        if self.models is None and apart and layout.parted is not None:
-            classes = [sorted({self.where[other[0][0]] for other in self.said
-                               if not isinstance(other, Count | Join) and (1, other[1]) == key and len(other[0]) == 1}) for key in sorted(apart)]
-            self.models = layout.parted(self.size, [one for one in classes if one])
-        self.one = layout.one(self.size)
-        self.keys = sorted({key for statement in self.said for key in keys(statement)}, key=repr)
-        self.full = 0 if self.models is None else _bits(np.ones(len(self.models), dtype=bool))
-        self._known: dict[tuple[Statement, tuple[Hashable, ...]], int] = {}
-
-    def array(self, statement: Statement, meant: dict[Key, Hashable]) -> np.ndarray:
-        """In which arrangements a statement holds, under a meaning for each of its keys."""
-        assert self.models is not None
-        if isinstance(statement, Count):
-            total = sum(self.array(((thing,), statement.frame), meant).astype(int) for thing in statement.things)
-            how, count = meant["count", statement.around]  # type: ignore[misc]
-            return total == count if how == "exactly" else total <= count if how == "most" else total >= count
-        if isinstance(statement, Join):
-            first, second, way = self.array(statement.first, meant), self.array(statement.second, meant), meant["join", statement.around]
-            out = np.zeros(len(self.models), dtype=bool)
-            for bit in range(4):
-                if way >> bit & 1:  # type: ignore[operator]
-                    out |= (first if bit & 1 else ~first) & (second if bit & 2 else ~second)
-            return out
-        found, frame = statement
-        meaning = meant[len(found), frame]
-        first = self.models[:, self.where[found[0]]].astype(int)
-        if meaning == APART and len(found) == 1:
-            alike = {other[0][0] for other in self.said if not isinstance(other, Count | Join) and other[1] == frame and len(other[0]) == 1}
-            return np.all([first != self.models[:, self.where[thing]] for thing in alike - {found[0]}] or [np.ones(len(first), dtype=bool)], axis=0)
-        return self.one[meaning](first) if len(found) == 1 else self.layout.two[meaning](first, self.models[:, self.where[found[1]]].astype(int))
-
-    def holds(self, statement: Statement, meant: dict[Key, Hashable]) -> int:
-        """The arrangements a statement holds in, as bits."""
-        key = (statement, tuple(meant[one] for one in keys(statement)))
-        if key not in self._known:
-            self._known[key] = _bits(self.array(statement, meant))
-        return self._known[key]
 
 
 class Arranger:
@@ -212,8 +43,9 @@ class Arranger:
         self._met: dict[str, dict[Key, set[int]]] = {}
         self._lit: dict[str, dict[Key, set[int]]] = {}
         self._base: dict[tuple[str, Key, int], list[Hashable]] = {}
-        self._picked: tuple[object, list[tuple[Hashable, ...]] | None] = (None, None)
+        self._picked: tuple[object, int, list[tuple[Hashable, ...]] | None] = (None, 0, None)
         self._first: dict[str, list[Key]] = {}
+        self._passed: dict[str, set[Key]] = {}
         self._alive: dict[str, tuple[dict[Key, set[Hashable]], dict[str, set[Fit]], dict[Key, tuple[int, int]]]] = {}
         self._able: dict[Key, set[str]] | None = None
 
@@ -222,8 +54,9 @@ class Arranger:
         self.read = list(dict.fromkeys(cases))
         self._base.clear()
         self._first.clear()
-        self._picked = (None, None)
+        self._picked = (None, 0, None)
         self._alive.clear()
+        self._passed.clear()
         self._apart.clear()
         self._met.clear()
         self._lit.clear()
@@ -232,8 +65,9 @@ class Arranger:
     def tell(self, told: Iterable[tuple[Laid, Hashable]]) -> None:
         """The questions answered so far, laid out, each with its answer."""
         self.told = list(told)
-        self._picked = (None, None)
+        self._picked = (None, 0, None)
         self._alive.clear()
+        self._passed.clear()
         self._apart.clear()
         self._met.clear()
         self._lit.clear()
@@ -263,7 +97,7 @@ class Arranger:
         if layout.name not in self._first:
             said: dict[Key, int] = {}
             for case in self.read:
-                for key in {key for line in case.lines for key in keys(line) if key[0] in (1, 2)}:
+                for key in {key for line in case.lines for key in keyed(line) if key[0] in (1, 2)}:
                     said[key] = said.get(key, 0) + 1
             size = max((len(case.things) for case in self.read), default=2)
             turning = [key for key in said if any(layout.renamed(meaning, size) for meaning in (layout.two if key[0] == 2 else layout.one(size)))]
@@ -282,13 +116,13 @@ class Arranger:
         at = (layout.name, key, size)
         if at not in self._base:
             every = list(layout.two if key[0] == 2 else layout.one(size))
-            mine = [case for case in self.read if any(keys(line) == [key] for line in case.lines)][:self.looked]
+            mine = [case for case in self.read if any(keyed(line) == [key] for line in case.lines)][:self.looked]
             fails = dict.fromkeys(every, 0)
             for case in mine:
                 seen = self.seen(case, layout)
                 if seen.models is None:
                     continue
-                lines = [line for line in case.lines if keys(line) == [key]]
+                lines = [line for line in case.lines if keyed(line) == [key]]
                 for meaning in every:
                     if key[0] == 1 and meaning not in seen.one:
                         continue
@@ -302,16 +136,22 @@ class Arranger:
         return self._base[at]
 
     def readings(self, case: Laid, layout: Layout, choices: Sequence[Sequence[Hashable]], wide: int = 1,
-                 seen: _Seen | None = None) -> Iterable[tuple[tuple[Hashable, ...], int, dict[str, int]]]:
+                 seen: _Seen | None = None, tries: int = 40) -> Iterable[tuple[tuple[Hashable, ...], int, dict[str, int]]]:
         """Each reading of a question's keys from the meanings given: the meanings, the arrangements its lines
         leave, and for each answer that is a statement the arrangements it holds in. A reading under which
-        the lines leave nothing comes with none left. What the lines leave is kept frame by frame, so a reading
+        the lines leave nothing comes with none left; so does one that narrowing does not settle within
+        ``tries``, where the arrangements are not built. What the lines leave is kept frame by frame, so a reading
         that differs from the one before in its last frames only is not worked out from the start."""
         seen = seen or self.seen(case, layout)
+        if seen.narrow:
+            for given in self.picked(layout, seen, choices, wide) or ():
+                found = seen.shown(case, dict(zip(seen.keys, given, strict=True)), tries)
+                yield (given, 0, {}) if found is None or not found[0] else (given, *found)
+            return
         last = {key: at for at, key in enumerate(seen.keys)}
         rows: list[list[Statement]] = [[] for _ in seen.keys]
         for statement in case.lines:
-            rows[max(last[key] for key in keys(statement))].append(statement)
+            rows[max(last[key] for key in keyed(statement))].append(statement)
         before: tuple[Hashable, ...] = ()
         left = [seen.full]
         for given in self.picked(layout, seen, choices, wide) or ():
@@ -326,21 +166,25 @@ class Arranger:
             before, held = given, left[-1]
             yield given, held, {} if not held else {option: seen.holds(statement, meant) for option, statement in case.options if statement is not None}
 
-    def picked(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], wide: int = 1) -> list[tuple[Hashable, ...]] | None:
+    def picked(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], wide: int = 1,
+               reach: int | None = None) -> list[tuple[Hashable, ...]] | None:
         """One reading of each family that renaming the places makes (``first``), or ``None`` where they are
-        more than ``wide`` times ``most``. Along the frames that tell places apart, a meaning may be the one renaming puts
+        more than ``wide`` times ``most``, or than ``looked`` where the arrangements are not built and each
+        reading costs a search, or than ``reach`` where that is given and less. Along the frames that tell places apart, a meaning may be the one renaming puts
         in place ``r`` only if the places before it are taken: each by a frame of this question earlier in
         that order, or left to a frame earlier in the order that this question does not show. Where renaming
         gives a meaning one other only (a row read from its other end), the first such frame settles the end
         and the later ones are free. A frame whose meaning renaming leaves alone takes no place."""
         if prod(len(choice) for choice in choices) > 400 * wide * self.most:
             return None
-        asked = (layout.name, seen.keys, seen.size, tuple(map(tuple, choices)), wide)
-        if self._picked[0] != asked:
-            self._picked = (asked, self._pick(layout, seen, choices, wide))
-        return self._picked[1]
+        most = min(self.looked if seen.narrow else wide * self.most, reach or wide * self.most)
+        asked = (layout.name, seen.keys, seen.size, tuple(map(tuple, choices)))
+        if self._picked[0] != asked or (self._picked[2] is None and self._picked[1] < most):
+            self._picked = (asked, most, self._pick(layout, seen, choices, most))
+        found = self._picked[2]
+        return None if found is None or len(found) > most else found
 
-    def _pick(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], wide: int) -> list[tuple[Hashable, ...]] | None:
+    def _pick(self, layout: Layout, seen: _Seen, choices: Sequence[Sequence[Hashable]], most: int) -> list[tuple[Hashable, ...]] | None:
         """``picked``, counted out."""
         order = self.first(layout)
         mine = sorted((order.index(key), at) for at, key in enumerate(seen.keys) if key in order)
@@ -358,7 +202,7 @@ class Arranger:
             """Each choice for the frames that tell places apart, taken in their order; false once too many."""
             if depth == len(mine):
                 fixed.append(given)
-                return len(fixed) * rest <= wide * self.most
+                return len(fixed) * rest <= most
             for number, meaning in enumerate(choices[seats[depth]]):
                 others, rank = ranks[seats[depth], meaning]
                 if others and sum(lower not in used for lower in range(rank)) > free[depth] and not (others == 1 and used):
@@ -392,32 +236,50 @@ class Arranger:
         an answered question when, under it and one of those four, the right answer is the one answer given.
         A meaning in no reading that explains a question is counted against there; the meanings counted
         against least often, within two standard errors, are kept; and so again until nothing changes; then
-        by whole readings (``whole``). A question with more readings than can be looked at waits until
+        by whole readings (``whole``). The questions with the fewest readings are taken first (at most
+        ``looked``, then eight times as many whenever none is left within that), so that what they settle
+        shortens the rest. A question with more readings than can be looked at waits until
         what the others leave of its frames brings it within reach; one with more arrangements than can
         be built is read with every frame that may still set things apart taken to do so, and waits
         if that explains nothing. Last,
         for each frame, in how many of the answered questions with it nothing left explains the answer, and
         how many those questions are. In a layout of a family, a frame starts from what a smaller layout of
-        the family left of it, if that one explained some question with it; unless fewer than half the
-        questions with such frames are then explained, and the layout is sifted without."""
+        the family left of it, if that one explained some question with it: once as they are, and once as
+        they all become when the smaller layout's places are renamed and then this one's (a last place is
+        another number among more places), whichever start explains more; a question that a smaller layout of the family explained is left out, for
+        with places to spare it is explained by looser meanings as well; where fewer than half the
+        questions with such frames are then explained, the layout is sifted without as well, and that is
+        kept if it explains more of them."""
         if layout.name not in self._alive:
             seeds: dict[Key, set[Hashable]] = {}
+            moved: dict[Key, set[Hashable]] = {}
+            done: set[int] = set()
             for other in self.layouts:
                 if other.name == layout.name:
                     break
                 if other.family and other.family == layout.family:
-                    mine = set(layout.two) | set(layout.one(max((len(case.things) for case in self.read), default=2)))
+                    size = max((len(case.things) for case in self.read), default=2)
+                    mine = set(layout.two) | set(layout.one(size))
                     for key, kept in self.alive(other)[0].items():
-                        if kept & mine and self._lit[other.name].get(key):
-                            seeds[key] = kept & mine
-            best = self._sifted(layout, seeds)
-            if seeds:
-                met = set().union(*(best[3].get(key, set()) for key in seeds))
-                if 2 * len(met & set().union(*best[4].values())) < len(met):
-                    best = self._sifted(layout, {})
+                        far = {last for meaning in kept for near in other.renamed(meaning, size) or [None]
+                               for last in ([meaning] if near is None else layout.renamed(near, size) or [near])}
+                        if kept & mine and far & mine and self._lit[other.name].get(key):
+                            seeds[key], moved[key] = kept & mine, far & mine
+                    done |= set().union(*self._lit[other.name].values())
+                    self._passed.setdefault(layout.name, set()).update(key for key, lit in self._lit[other.name].items() if lit)
+
+            def lit(found: tuple[Any, ...]) -> int:
+                return len(set().union(*(found[3].get(key, set()) for key in seeds)) & set().union(*found[4].values()))
+
+            best = self._sifted(layout, seeds, done)
+            if moved != seeds:
+                best = max(best, self._sifted(layout, moved, done), key=lit)
+            if seeds and 2 * lit(best) < len(set().union(*(best[3].get(key, set()) for key in seeds))):
+                best = max(best, self._sifted(layout, {}, done), key=lit)
+            self._apart[layout.name] = best[5]
             again = self._again(layout, best[0], best[1], best[3])
             if again is not None:
-                best = self._sifted(layout, again)
+                best = self._sifted(layout, again, done)
             self._alive[layout.name] = best[:3]
             self._met[layout.name], self._lit[layout.name], self._apart[layout.name] = best[3:]
         return self._alive[layout.name]
@@ -427,8 +289,8 @@ class Arranger:
         """A second look at what the sifting dropped. A meaning dropped on the first few questions, while
         the other frames were still open, never came back. With the other frames as they were left, each
         meaning a frame may have is counted by the answered questions it explains; those within two
-        standard errors of the most are the frame's meanings. Gives the frames so changed, or ``None``
-        where none is."""
+        standard errors of the most are the frame's meanings: by the questions with
+        at most eight times ``looked`` readings. Gives the frames so changed, or ``None`` where none is."""
         out: dict[Key, set[Hashable]] | None = None
         for key in sorted(frames, key=repr):
             count: dict[Hashable, int] = {}
@@ -436,13 +298,13 @@ class Arranger:
             for at in sorted(met.get(key, ())):
                 case, answer = self.told[at]
                 seen = self.seen(case, layout)
-                if seen.models is None:
+                if seen.models is None and not seen.narrow:
                     continue
                 every = self.base(layout, key, seen.size)
                 if set(every) <= frames[key]:
                     break
                 choices = [every if other == key else sorted(frames[other], key=repr) for other in seen.keys]
-                if self.picked(layout, seen, choices, self.wide) is None:
+                if self.picked(layout, seen, choices, self.wide, 8 * self.looked) is None:
                     continue
                 looked += 1
                 where = seen.keys.index(key)
@@ -457,15 +319,17 @@ class Arranger:
                 out[key] = kept
         return out
 
-    def _sifted(self, layout: Layout, seeds: dict[Key, set[Hashable]]) -> tuple[
+    def _sifted(self, layout: Layout, seeds: dict[Key, set[Hashable]], done: Iterable[int] = ()) -> tuple[
             dict[Key, set[Hashable]], dict[str, set[Fit]], dict[Key, tuple[int, int]], dict[Key, set[int]], dict[Key, set[int]], frozenset[Key]]:
-        """``alive`` for one layout, each frame of ``seeds`` starting from the meanings given there."""
+        """``alive`` for one layout, each frame of ``seeds`` starting from the meanings given there, the
+        answered questions numbered in ``done`` left out."""
         frames: dict[Key, set[Hashable]] = {key: set(kept) for key, kept in seeds.items()}
         asks: dict[str, set[Fit]] = {}
         tables = []
         self._apart[layout.name] = frozenset(key for key, kept in frames.items() if kept == {APART})
-        waiting = list(enumerate(self.told))
+        waiting = [(at, one) for at, one in enumerate(self.told) if at not in set(done)]
         tabled: list[int] = []
+        reach = self.looked
         while waiting:
             later = []
             for at, (case, answer) in waiting:
@@ -477,9 +341,12 @@ class Arranger:
                 wide, tried = choices, frozenset[Key]()
                 if seen.models is None:
                     tried = frozenset(key for key, choice in zip(seen.keys, choices, strict=True) if key[0] == 1 and APART in choice)
-                    seen = self.seen(case, layout, tried)
-                    choices = [[APART] if key in tried else choice for key, choice in zip(seen.keys, choices, strict=True)]
-                if seen.models is None or self.picked(layout, seen, choices, self.wide) is None:
+                    parted = self.seen(case, layout, tried)
+                    if parted.models is None:
+                        tried = frozenset()
+                    else:
+                        seen, choices = parted, [[APART] if key in tried else choice for key, choice in zip(seen.keys, choices, strict=True)]
+                if (seen.models is None and not seen.narrow) or self.picked(layout, seen, choices, self.wide, reach) is None:
                     later.append((at, (case, answer)))
                     continue
                 found = []
@@ -496,7 +363,10 @@ class Arranger:
                     frames.setdefault(key, set()).update(choice)
                 asks.setdefault(case.asked, set(FITS))
             if len(later) == len(waiting):
-                break
+                if reach >= self.wide * self.most:
+                    break
+                reach *= 8
+                continue
             waiting = later
             for _ in range(8):
                 against: dict[Hashable, dict[Hashable, int]] = {key: dict.fromkeys(kept, 0) for key, kept in [*frames.items(), *asks.items()]}
@@ -565,10 +435,13 @@ class Arranger:
     def left(self, layout: Layout, key: Key, size: int) -> list[Hashable]:
         """The meanings a key may have: those the lines read leave (``base``) and, where questions with it
         are answered, the answers as well (``alive``); none in a layout that explains fewer of those
-        questions than another (``able``)."""
+        questions than another (``able``), and none where every answered question with it was explained
+        by a smaller layout of the family and so left out of this one's sifting."""
         if layout.name not in self.able().get(key, {layout.name}):
             return []
         kept = self.alive(layout)[0].get(key)
+        if kept is None and key in self._passed.get(layout.name, ()):
+            return []
         return [meaning for meaning in self.base(layout, key, size) if kept is None or meaning in kept]
 
     def ways(self, case: Laid) -> list[tuple[Way, Hashable]]:
@@ -577,23 +450,25 @@ class Arranger:
         the layout with the meaning) and a last part, the echo. A reading under which the lines leave no
         arrangement gives one way and no answer. Otherwise it gives a way for "must" and for "could", said
         and denied, wherever that is so of exactly one answer that is a statement (``fits``) and the answers
-        so far allow it of the sentence asking. A layout with too many arrangements of the question's things,
-        or more than ``most`` readings of its keys, is left out."""
+        so far allow it of the sentence asking. A layout with more than ``most`` readings of the question's
+        keys is left out; one whose arrangements are not built gives ways by narrowing, or is left out where
+        it has no places to narrow, and then a reading that leaves no arrangement gives no way."""
         out: list[tuple[Way, Hashable]] = []
         for layout in self.layouts:
             self.alive(layout)
             seen = self.seen(case, layout)
-            if seen.models is None or not seen.keys:
+            if (seen.models is None and not seen.narrow) or not seen.keys:
                 continue
             choices = [self.left(layout, key, seen.size) for key in seen.keys]
             if self.picked(layout, seen, choices) is None:
                 continue
             allowed = self.alive(layout)[1].get(case.asked, set(FITS))
-            for given, held, told in self.readings(case, layout, choices):
+            for given, held, told in self.readings(case, layout, choices, tries=400):
                 reading = tuple((("means", *key), (layout.name, meaning) if key[0] in (1, 2) else meaning)
                                 for key, meaning in zip(seen.keys, given, strict=True))
                 if not held:
-                    out.append((reading, None))
+                    if not seen.narrow:
+                        out.append((reading, None))
                     continue
                 out.extend(((*reading, ("echo", value if mode == "must" else (mode, value))), option)
                            for (mode, value), option in self.fits(held, told).items() if (mode, value) in allowed)

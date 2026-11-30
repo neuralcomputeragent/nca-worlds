@@ -27,7 +27,9 @@ class Layout(NamedTuple):
     placed, or ``None`` where this list shows none. And, where a meaning of one thing sets things apart
     (``APART``), the arrangements of so many things in which the things of each given class are in places
     all different, or ``None`` where even those are too many. Layouts of one ``family`` differ only in
-    how many places they have: what a frame means in one it may mean in the next."""
+    how many places they have: what a frame means in one it may mean in the next. ``places`` is how many
+    places a thing may be in, each thing by itself, where that is so: then what statements leave can be
+    found by narrowing without the arrangements being built."""
 
     name: str
     models: Callable[[int], np.ndarray | None]
@@ -37,6 +39,7 @@ class Layout(NamedTuple):
     listed: Callable[[Sequence[str], Sequence[str]], dict[str, int] | None] | None = None
     parted: Callable[[int, Sequence[Sequence[int]]], np.ndarray | None] | None = None
     family: str = ""
+    places: int = 0
 
 
 APART = "apart"
@@ -130,7 +133,7 @@ def groups(count: int, most: int = 9) -> Layout:
         return [(meaning[0], group) for group in range(count) if group != meaning[1]] if isinstance(meaning, tuple) else ()
 
     return Layout(f"groups{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None,
-                  {"same": lambda a, b: a == b, "other": lambda a, b: a != b}, one, renamed, None, _parted(count, most + 4), "groups")
+                  {"same": lambda a, b: a == b, "other": lambda a, b: a != b}, one, renamed, None, _parted(count, most + 4), "groups", count)
 
 
 @cache
@@ -157,7 +160,7 @@ def ranked(count: int, most: int = 9) -> Layout:
             return () if 2 * meaning[1] == count - 1 else ((meaning[0], count - 1 - meaning[1]),)
         return (other[meaning],) if meaning in other else ()
 
-    return Layout(f"ranked{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None, two, one, renamed, None, _parted(count, most + 4), "ranked")
+    return Layout(f"ranked{count}", lambda size: _sorted(size, count) if count ** size <= 3 ** most else None, two, one, renamed, None, _parted(count, most + 4), "ranked", count)
 
 
 def chosen() -> Layout:

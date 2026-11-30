@@ -160,6 +160,17 @@ reasoner learns from answers that there is one of each kind to a group. `ranked`
 (before, after, just before, just after, beside, same, other); it is offered when the caller names it among
 the layouts.
 
+Where the things are too many for every arrangement to be built (five things of each of four kinds in five
+places), what the lines leave is found by narrowing (`narrow`): each thing keeps a set of places, a statement
+drops a place of one of its things when no places the others still keep make it hold, and only when nothing
+more is dropped is a thing tried at each place it has left. An answer could hold when the lines can be met
+with it, and must hold when they cannot be met against it, so a few arrangements found this way say of the
+answers what the whole table would. A statement is used for this as the function of places it already is;
+nothing is written for a meaning. Layouts of one family (three, four, five groups in a row) hand what a
+frame means to the next larger: once as it is and once as it becomes under the renaming of the places,
+whichever start explains more; a question a smaller layout explained does not count in a larger one; the
+questions with the fewest readings are sifted first.
+
 Layouts that differ only in how many places they have are one family (two, three, four groups; three, four
 groups in a row). A frame starts in the larger from what the smaller left of it, where the smaller explained
 some question with it, and that is kept if at least half the questions with such frames are then explained; a
