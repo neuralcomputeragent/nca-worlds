@@ -178,11 +178,14 @@ def housed(rng: Random) -> tuple[Question, str]:
 def test_three_groups_named_by_three_words_are_told_apart() -> None:
     """Calling the groups by each other's names answers every question alike. With one word held to a group, two
     of three groups can still change names, and beliefs kept word by word put "both words name one group"
-    together from the two right readings: 20 of 60 here. Each word in turn held to the groups met so far, 60."""
-    rng = Random(6)
-    read, shown, asked = [housed(rng) for _ in range(60)], [housed(rng) for _ in range(30)], [housed(rng) for _ in range(60)]
-    reasoner = Reasoner(kept={})
-    for one, _ in read + shown + asked:
-        reasoner.read(one)
-    reasoner.learn(shown)
-    assert sum(reasoner.says(one) == answer for one, answer in asked) >= 58
+    together from the two right readings: 20 of 60 on the first deal. Each word in turn held to the groups met
+    so far, 60. On the second deal that left 36: a weaker meaning of one word, right in most questions, was
+    still ahead when the learner stopped sharing credit; it goes on now while the answers are foretold better."""
+    for seed in (6, 2):
+        rng = Random(seed)
+        read, shown, asked = [housed(rng) for _ in range(60)], [housed(rng) for _ in range(30)], [housed(rng) for _ in range(60)]
+        reasoner = Reasoner(kept={})
+        for one, _ in read + shown + asked:
+            reasoner.read(one)
+        reasoner.learn(shown)
+        assert sum(reasoner.says(one) == answer for one, answer in asked) >= 58, seed
