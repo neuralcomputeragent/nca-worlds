@@ -200,8 +200,8 @@ cannot overrule it. A page of text is read into words only within one size of ty
 
 For things arranged: the two layouts and the relations of places listed above; the four things a sentence
 asking may want; the three ways of counting and the fourteen joinings; that the things are those the question
-shows; the renaming of places under which a layout answers alike; the bar of three questions, and of one in
-five hundred, for a frame. For
+shows; the renaming of places under which a layout answers alike; the bar of one in five hundred of the
+questions read, for a frame. For
 the weigher: its eleven measured marks, the three hundred words, and the rule and size of a family. For
 answers that list the things: that commas set things apart, that a list shows a row by its order and a choice
 by what it lists, that a thing stands in a line as it is written in the answers, that a line is taken to

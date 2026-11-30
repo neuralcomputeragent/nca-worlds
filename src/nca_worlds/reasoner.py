@@ -198,9 +198,10 @@ class Reasoner:
         return self._shown
 
     def bar(self) -> int:
-        """How many of the questions read must show a frame for it to be read: three, and the share ``rare``
-        of them where that is more. A frame too rare teaches nothing and its readings cost as much as any."""
-        return max(3, ceil(self.rare * len(self.read_)))
+        """How many of the questions read must show a frame for it to be read: the share ``rare`` of them.
+        Among many questions a frame so rare teaches little and its readings cost as much as any; among
+        few, every frame is read, for a frame said once may be made of words whose places others show."""
+        return max(1, ceil(self.rare * len(self.read_)))
 
     def simple(self) -> frozenset[str]:
         """The frames of one or two things, shown by enough of the questions read in a line or an answer
