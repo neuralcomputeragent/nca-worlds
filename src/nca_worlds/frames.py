@@ -4,12 +4,16 @@ Over the questions read, each word is counted by the questions it occurs in. The
 question to question and the names of things do not, so the counts fall in two heaps; the cut between them is the
 one that leaves the least spread, in the logs of the counts, within the heaps. A sentence is then its things, in
 order, and its frame with a place left for each. No answer is used and no threshold is given.
+
+Which words recur is a fact about the place questions come from: a name rare in one place may be a common word
+of another, and counts pooled over both let the larger place decide for the smaller. So there is a reader for
+each place (``Readers``); the place is whatever the caller names, and unnamed, all questions are of one place.
 """
 from __future__ import annotations
 
 import re
-from collections import Counter
-from collections.abc import Iterable
+from collections import Counter, defaultdict
+from collections.abc import Hashable, Iterable, Sequence
 from math import exp, log
 
 
@@ -56,3 +60,20 @@ class Frames:
         """The things of a sentence in order, and its frame with ``_`` where each stood."""
         found = words(sentence)
         return tuple(word for word in found if self.thing(word)), " ".join("_" if self.thing(word) else word for word in found)
+
+
+class Readers:
+    """A reader for each place questions come from."""
+
+    def __init__(self) -> None:
+        self.of: defaultdict[Hashable, Frames] = defaultdict(Frames)
+        self.place: dict[Hashable, Hashable] = {}
+
+    def take(self, question: tuple[Sequence[str], str, Sequence[str]], source: Hashable = None) -> None:
+        """One question, its lines, the sentence asking and its answers, read in its place."""
+        self.place[question] = source
+        self.of[source].take([*question[0], question[1], *question[2]])
+
+    def at(self, question: Hashable) -> Frames:
+        """The reader of the place a question was read in; of a question never read, that of no named place."""
+        return self.of[self.place.get(question)]

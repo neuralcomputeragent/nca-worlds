@@ -41,7 +41,7 @@ from .arranged import Arranger, Laid, Layout, chosen, groups, laid, simple
 from .arranged import row as rows
 from .beside import Beside, Same, fitted
 from .found import bound, found, row
-from .frames import Frames, words
+from .frames import Readers, words
 from .joined import Joins, Leaf, Node, Truth, parse
 from .listed import Line, Listed, agreeing, believed, kept, lines, listed, stated, weighing, went
 from .listed import ways as listings
@@ -74,7 +74,7 @@ class Reasoner:
                  tried: dict[str, World] | None = None, sample: int = 400, seed: int = 0, odds: float = 20.0,
                  layouts: Sequence[Layout] | None = None,
                  marks: Callable[[Question], Sequence[Sequence[float]]] | None = None, rare: float = 0.002) -> None:
-        self.frames, self.most, self.sample, self.seed, self.odds, self.rare = Frames(), most, sample, seed, odds, rare
+        self.frames, self.most, self.sample, self.seed, self.odds, self.rare = Readers(), most, sample, seed, odds, rare
         self.worlds = worlds() if kept is None else kept
         self.every = {**(found(known=tuple(self.worlds.values())) if tried is None else tried), **self.worlds}
         self.arranger = Arranger((rows(), groups(2), groups(3), chosen()) if layouts is None else layouts, most)
@@ -95,7 +95,7 @@ class Reasoner:
         self._cases: list[Case] | None = None
         self._case: dict[Question, Case] = {}
         self._said: dict[str, list[int]] | None = None
-        self._shown: Counter[str] | None = None
+        self._shown: dict[str, int] | None = None
         self._laid: list[Laid] | None = None
         self._simple: frozenset[str] | None = None
         self._plain: set[str] | None = None
@@ -110,13 +110,14 @@ class Reasoner:
                       under=lambda part: part[1][:2] if part[0] == "says" else None,  # type: ignore[index]
                       lead=lambda part: part[0] not in ("says", "echo", "named"))
 
-    def read(self, question: Question) -> None:
+    def read(self, question: Question, source: Hashable = None) -> None:
         """Take a question's sentences as text, the answers offered among them; which answer is right is
-        neither needed nor used. A question read before is not read again."""
+        neither needed nor used. ``source`` names the place it comes from, where questions come from several
+        (``frames.Readers``). A question read before is not read again."""
         if question in self._seen:
             return
         self._seen.add(question)
-        self.frames.take([*question[0], question[1], *question[2]])
+        self.frames.take(question, source)
         self.read_.append(question)
         self._sifted = self._left = None
         self._proposed.clear()
@@ -131,18 +132,18 @@ class Reasoner:
         it is written in; and the lines that join two statements, each as the words around them and the two
         statements, where both are written like lines of two things met in the questions read. Any other line
         that does not show two things is left out, and so is a line whose frame too few of the questions
-        read show (``bar``): nothing can be learned of it. An answer that only names one of
+        read show (``said``): nothing can be learned of it. An answer that only names one of
         the two things asked about is written with the frame of the lines most like the sentence asking and
         ``=``, ``turned`` where it names the second; where several frames are as like, once with each. Last,
         where the sentence asking shows four things, the two pairs it asks about, in order. The case's signs
         are the words of its lines of two things and of four, and of the sentence asking."""
         if question in self._case:
             return self._case[question]
-        lines, joined, kept = [], [], []
+        lines, joined, kept, split = [], [], [], self.frames.at(question).split
         for line in question[0]:
-            things, frame = self.frames.split(line)
+            things, frame = split(line)
             if len(things) == 2:
-                if self.said()[frame] >= self.bar():
+                if frame in self.said():
                     lines.append((things[0], frame, things[1]))
                     kept.append(line)
             elif len(things) == 4:
@@ -153,13 +154,13 @@ class Reasoner:
                 if first in self.plain() and second in self.plain():
                     around = " ".join([*said[:at[0]], "_", *said[at[1] + 1:at[2]], "_", *said[at[3] + 1:]])
                     joined.append((around, (things[0], first, things[1]), (things[2], second, things[3])))
-        asked = self.frames.split(question[1])[0]
+        asked = split(question[1])[0]
         pair = (asked[0], asked[-1]) if asked else ("", "")
         options = []
         said = Counter(frame for _, frame, _ in lines)
-        asking = set(words(self.frames.split(question[1])[1]))
+        asking = set(words(split(question[1])[1]))
         for option in question[2]:
-            things, frame = self.frames.split(option)
+            things, frame = split(option)
             if frame == "_" and things[0] in pair and said:
                 most = max(len(asking & set(words(one))) for one in said)
                 options.extend((option, like + (" =" if things[0] == pair[0] else " = turned"))
@@ -179,30 +180,28 @@ class Reasoner:
         shown = listed(question)
         if shown is not None:
             return shown
-        found = laid(question, self.frames.split, self.simple())
+        found = laid(question, self.frames.at(question).split, self.simple())
         if found is None:
             return self.case(question)
         self._signs[found] = frozenset(words(found.asked))
         return found
 
-    def said(self) -> Counter[str]:
-        """For each frame, how many of the questions read show it in a line or an answer."""
+    def said(self) -> dict[str, int]:
+        """The frames that are read, each with how many questions of a place show it in a line or an answer:
+        those the share ``rare`` of the questions read in that place show. Among many questions a frame so
+        rare teaches little and its readings cost as much as any; among few, every frame is read, for a
+        frame said once may be made of words whose places others show."""
         if self._shown is None:
-            self._shown = Counter(frame for question in self.read_
-                                  for frame in {self.frames.split(sentence)[1] for sentence in (*question[0], *question[2])})
+            shown = Counter((self.frames.place[question], frame) for question in self.read_ for frame in
+                            {self.frames.at(question).split(sentence)[1] for sentence in (*question[0], *question[2])})
+            self._shown = {frame: count for (place, frame), count in shown.items()
+                           if count >= max(1, ceil(self.rare * self.frames.of[place].read))}
         return self._shown
 
-    def bar(self) -> int:
-        """How many of the questions read must show a frame for it to be read: the share ``rare`` of them.
-        Among many questions a frame so rare teaches little and its readings cost as much as any; among
-        few, every frame is read, for a frame said once may be made of words whose places others show."""
-        return max(1, ceil(self.rare * len(self.read_)))
-
     def simple(self) -> frozenset[str]:
-        """The frames of one or two things, shown by enough of the questions read in a line or an answer
-        (``bar``), that are statements by themselves (``arranged.simple``)."""
+        """The frames of one or two things that are read (``said``) and are statements by themselves (``arranged.simple``)."""
         if self._simple is None:
-            self._simple = simple(frame for frame, count in self.said().items() if count >= self.bar())
+            self._simple = simple(self.said())
         return self._simple
 
     def plain(self) -> set[str]:
@@ -211,7 +210,7 @@ class Reasoner:
             self._plain = set()
             for question in self.read_:
                 for line in question[0]:
-                    things, frame = self.frames.split(line)
+                    things, frame = self.frames.at(question).split(line)
                     if len(things) == 2:
                         self._plain.add(frame)
         return self._plain
@@ -318,7 +317,7 @@ class Reasoner:
                     self._said.setdefault(frame, []).append(at)
         for question, answer in (self.taught[at] for at in sorted({at for frame in mine for at in self._said.get(frame, ())})):
             lines, asked, _, _, _ = self.case(question)
-            if lines and all(frame in mine for _, frame, _ in lines) and laid(question, self.frames.split, self.simple()) is None:
+            if lines and all(frame in mine for _, frame, _ in lines) and laid(question, self.frames.at(question).split, self.simple()) is None:
                 answered.append((lines, asked, question[2], answer))
         if not answered:
             return None
@@ -494,7 +493,7 @@ class Reasoner:
         if isinstance(case, Laid):
             if case not in self._proposed:
                 if self._laid is None:
-                    self._laid = [found for found in (laid(question, self.frames.split, self.simple()) for question in self.read_) if found is not None]
+                    self._laid = [found for found in (laid(question, self.frames.at(question).split, self.simple()) for question in self.read_) if found is not None]
                     self.arranger.take(self._laid)
                 self._proposed[case] = self.arranger.ways(case)
             return self._proposed[case]
@@ -513,7 +512,7 @@ class Reasoner:
         """The sentence asking as a joining of statements (``joined``), or ``None`` where it is none."""
         if question not in self._trees:
             self.left()
-            self._trees[question] = parse(question[1], self.frames.thing, self._frames)
+            self._trees[question] = parse(question[1], self.frames.at(question).thing, self._frames)
         return self._trees[question]
 
     def settling(self, question: Question) -> Callable[[int], Callable[[Leaf], Truth]]:
@@ -552,12 +551,13 @@ class Reasoner:
 
         return settled
 
-    def learn(self, shown: Iterable[tuple[Question, str]]) -> int:
-        """Read the questions shown and learn from their answers, together with those shown before. Gives how
-        many of all the questions shown so far some reading reached or the joinings fitted answer rightly."""
+    def learn(self, shown: Iterable[tuple[Question, str]], source: Hashable = None) -> int:
+        """Read the questions shown, as of the place ``source``, and learn from their answers, together with
+        those shown before. Gives how many of all the questions shown so far some reading reached or the
+        joinings fitted answer rightly."""
         shown = list(shown)
         for question, _ in shown:
-            self.read(question)
+            self.read(question, source)
         self.taught.extend(shown)
         self._left = self._said = None
         self._proposed.clear()

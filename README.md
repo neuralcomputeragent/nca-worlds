@@ -28,6 +28,14 @@ question to question and names do not; the words are cut into two heaps by the l
 spread within the heaps is least. A sentence is then its things in order and its frame, `_ outranks _`. No answer
 is used: a question asked is read like one shown, the answers offered among its text.
 
+Which words recur is a fact about the place questions come from. A name that is rare among one place's questions
+may be a common word of another's, and counts pooled over both let the larger place decide for the smaller: its
+names count as the words of a frame and its lines show no two things. So one reasoner keeps a reader for each
+place (`frames.Readers`), and a frame is read where enough questions of its own place show it.
+`Reasoner.read(question, source)` and `learn(shown, source)` name the place by any key; unnamed, all questions
+are of one place. What is learned is one store for all places. A question is read, at its place, before it is
+asked.
+
 ## Worlds
 
 `worlds.World` is a handful of values and one or two yes-or-no relations between two values. Three are given: two
@@ -230,14 +238,14 @@ of text is read into words only within one size of type.
 
 For things arranged: the two layouts and the relations of places listed above; the four things a sentence asking
 may want; the three ways of counting and the fourteen joinings; that the things are those the question shows;
-the renaming of places under which a layout answers alike; the bar of one in five hundred of the questions read,
-for a frame. For statements joined: that a joining makes one truth of one or two, and the 65,536 assignments
-tried at once. For the weigher: its eleven measured marks, the three hundred words, and the rule and size of a
-family. For answers that list the things: that commas set things apart, that a list shows a row by its order and
-a choice by what it lists, that a thing stands in a line as it is written in the answers, that a line is taken
-to hold in the answer wanted two to one before any answer, that a word means one thing in all its sentences, the
-mark of agreement among the answers (its weight is learned), and the halving by which the lines are judged.
-Which parts of a way lead, in the core's sense: all but the tie, the echo and the naming; so before any answer a
-reading favours the one answer it sets apart. Sentences of ordinary prose are read only where the answers list
-the things, and there only by single words; elsewhere a frame is a whole sentence less its things, and a
-sentence met once teaches nothing.
+the renaming of places under which a layout answers alike; the bar of one in five hundred of the questions read
+in a place, for a frame; and which questions come from one place, which the caller says. For statements joined:
+that a joining makes one truth of one or two, and the 65,536 assignments tried at once. For the weigher: its
+eleven measured marks, the three hundred words, and the rule and size of a family. For answers that list the
+things: that commas set things apart, that a list shows a row by its order and a choice by what it lists, that a
+thing stands in a line as it is written in the answers, that a line is taken to hold in the answer wanted two to
+one before any answer, that a word means one thing in all its sentences, the mark of agreement among the answers
+(its weight is learned), and the halving by which the lines are judged. Which parts of a way lead, in the core's
+sense: all but the tie, the echo and the naming; so before any answer a reading favours the one answer it sets
+apart. Sentences of ordinary prose are read only where the answers list the things, and there only by single
+words; elsewhere a frame is a whole sentence less its things, and a sentence met once teaches nothing.

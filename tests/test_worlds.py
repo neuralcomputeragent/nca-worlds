@@ -18,11 +18,12 @@ def name(rng: Random) -> str:
     return "".join(rng.choice(SOUNDS) for _ in range(3))
 
 
-def ranked(rng: Random) -> tuple[Question, str]:
-    """Four things in a row, told pair by pair one way or the other; two of them asked about, or one off the row."""
-    things = []
+def ranked(rng: Random, names: list[str] | None = None) -> tuple[Question, str]:
+    """Four things in a row, told pair by pair one way or the other; two of them asked about, or one off the row.
+    The things are named afresh, or by ``names`` where given."""
+    things: list[str] = []
     while len(things) < 5:
-        made = name(rng)
+        made = name(rng) if names is None else rng.choice(names)
         if made not in things:
             things.append(made)
     lines = []
@@ -84,6 +85,26 @@ def test_what_the_frames_mean_is_learned_from_answers_and_new_questions_are_answ
         reasoner.read(asked)
     assert reasoner.learn([ranked(rng) for _ in range(30)]) == 30
     assert sum(reasoner.says(asked) == answer for asked, answer in held) >= 54
+
+
+def test_a_place_whose_names_are_common_words_of_another_place_is_read_as_well_as_alone() -> None:
+    """The things ranked are named by sixty words that the sentences of a second place are made of. Read in
+    one reasoner as two places, the ranked questions are answered as they are alone; read as one place,
+    their names count as the words of a frame, their lines show no two things, and nothing is learned."""
+    rng = Random(8)
+    names = sorted({name(rng) for _ in range(60)})
+    held, taught = [ranked(rng, names) for _ in range(60)], [ranked(rng, names) for _ in range(30)]
+    other = [(tuple(" ".join([name(rng), *rng.sample(names, 6)]) for _ in range(3)), "which", ("yes", "no")) for _ in range(200)]
+    scores = []
+    for here, there in (("ranked", "other"), (None, None)):
+        reasoner = Reasoner()
+        for asked in other:
+            reasoner.read(asked, there)
+        for asked, _ in held:
+            reasoner.read(asked, here)
+        reasoner.learn(taught, here)
+        scores.append(sum(reasoner.says(asked) == answer for asked, answer in held))
+    assert scores[0] >= 54 and scores[1] <= 40
 
 
 def test_the_expert_answers_questions_given_as_text() -> None:
