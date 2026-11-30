@@ -6,19 +6,19 @@ world; under a reading the world says what follows of the two things asked about
 own says which answer goes with that.
 
 Before any answer, the questions read sift the readings (``sift``) of the worlds written in ``worlds`` and of
-every world ``found`` gives. The readings offered are those the sifting left; where it says nothing, because
-the lines read make too few rings to contradict anything or there are too many readings to try, they are all
-the readings in the worlds written out, or, where the frames are too many for that and their words fall into
-axes, the reading by axes that the answers so far fit best (``beside``). Which holds, and its table, are learned
-from answers by the core's
-``nca.learning.signs.Signed``: the signs of a question are its words, a reading is kept whole and starts from
-pieces (its world, each frame's meaning), and its table is counted under it. A way of answering has a third
-part, the echo: that an answer worded like a frame read is right when that frame's meaning follows of the two
-things asked about, and an answer worded like no frame when none of those do; where the reading gives that
-frame no meaning, or the echo would say the same of every answer offered, it says nothing. An answer that only
-names one of the two things is taken as the line most like the sentence asking with that thing first, and that
-echo is a part of its own kind that names the frame it is said of, starting from what naming did before. How far
-an echo is to be trusted is learned like any part, so what one kind of question taught is there for the next.
+every world ``found`` gives. The readings offered are those the sifting left, unless answers overrule it; where
+it says nothing, because the lines read make too few rings to contradict anything or there are too many
+readings to try, they are all the readings in the worlds written out, or, where the frames are too many for
+that and their words fall into axes, the reading by axes that the answers so far fit best (``beside``). Which
+holds, and its table, are learned from answers by the core's ``nca.learning.signs.Signed``: the signs of a
+question are its words, a reading is kept whole and starts from pieces (its world, each frame's meaning), and
+its table is counted under it. A way of answering has a third part, the echo: that an answer worded like a frame
+read is right when that frame's meaning follows of the two things asked about, and an answer worded like no
+frame when none of those do; where the reading gives that frame no meaning, or the echo would say the same of
+every answer offered, it says nothing. An answer that only names one of the two things is taken as the line most
+like the sentence asking with that thing first, and that echo is a part of its own kind that names the frame it
+is said of, starting from what naming did before. How far an echo is to be trusted is learned like any part, so
+what one kind of question taught is there for the next.
 
 A question whose answers are statements of their own things is laid out instead (``arranged``): its readings are
 a row or groups with a meaning for each frame, every arrangement is tried, and the same echo says whether an
@@ -31,7 +31,6 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Sequence
-from functools import cache
 from itertools import product
 from math import ceil, log, sqrt
 from random import Random
@@ -48,7 +47,7 @@ from .listed import Line, Listed, agreeing, believed, kept, lines, listed, state
 from .listed import ways as listings
 from .marks import Weigher
 from .pieces import first, made
-from .sift import Reading, apart, left
+from .sift import Reading, apart, left, overruled, standing
 from .told import foretells
 from .worlds import Meaning, World, worlds
 
@@ -56,11 +55,6 @@ Question = tuple[tuple[str, ...], str, tuple[str, ...]]
 Statement = tuple[str, str, str]
 Pair = tuple[str, str]
 Case = tuple[tuple[Statement, ...], Pair, tuple[tuple[str, str], ...], tuple[tuple[str, Statement, Statement], ...], tuple[Pair, ...]]
-
-
-@cache
-def _bound() -> dict[str, World]:
-    return bound()
 
 
 class Reasoner:
@@ -73,7 +67,7 @@ class Reasoner:
     one sifting looks at, at most; ``odds`` is how many times less likely than under the best reading the answers
     so far may be under a reading still offered where the questions read did not sift; ``marks`` gives the
     weigher further marks of a question's answers (see ``Weigher``); ``rare`` is the least share of the
-    questions read that must show a frame, and never fewer than three of them, for the frame to be read.
+    questions read that must show a frame for the frame to be read.
     """
 
     def __init__(self, hold: float = 5.0, most: int = 3000, kept: dict[str, World] | None = None,
@@ -290,21 +284,31 @@ class Reasoner:
         return self._sifted
 
     def left(self) -> dict[str, list[Reading] | None]:
-        """For each frame, the readings offered for the frames it is said with: those the sifting left, or
-        where it says nothing those fitted by axes to the answers so far, or ``None``."""
+        """For each frame, the readings offered for the frames it is said with: those the sifting left, unless the answers
+        so far overrule it (``sift.overruled``); where it says nothing, those fitted by axes to the answers, or ``None``."""
         if self._left is None:
             self._left, self._frames = {}, sorted(frame for frames, _ in self.sifted() for frame in frames)
+            told = [(self.case(question), answer) for question, answer in self.taught]
             for frames, kept in self.sifted():
+                mine = [(case, answer) for case, answer in told if case[0] and all(frame in frames for _, frame, _ in case[0])]
                 if kept is None:
                     kept = self.beside(frames)
+                elif len(mine) > 1:
+                    kept = overruled(kept, lambda: self.stands(frames), lambda one: self.foretells(one, mine), self.odds, self.most)
                 for frame in frames:
                     self._left[frame] = kept
         return self._left
 
+    def stands(self, frames: Sequence[str]) -> list[Reading]:
+        """Every reading of frames said together that the lines of the questions read never contradict."""
+        pieces = [piece for case in self.cases() for piece in apart(case[0]) if piece[0][1] in frames]
+        return standing(self.every, Random(self.seed).sample(pieces, min(self.sample, len(pieces))))
+
     def beside(self, frames: Sequence[str]) -> list[Reading] | None:
         """Where the lines sift nothing: the reading of these frames by the axes of their words that the
-        questions answered so far fit best (``beside``), in the found worlds, a row long enough for the
-        largest of those questions, and the worlds of marks bound side by side; ``None`` where the frames have no axes or nothing is answered yet."""
+        questions answered so far fit best (``beside``), in the found worlds, a row long enough for the largest
+        of those questions, and the worlds of marks bound side by side; ``None`` where the frames have no axes
+        or nothing is answered yet."""
         mine = set(frames)
         answered = []
         if self._said is None:
@@ -320,7 +324,7 @@ class Reasoner:
             return None
         things = max(len({thing for a, _, b in lines for thing in (a, b)}) for lines, _, _, _ in answered)
         long = row(min(things, 8))
-        world = fitted(frames, {**self.every, long.name: long, **_bound()}, answered)
+        world = fitted(frames, {**self.every, long.name: long, **bound()}, answered)
         if world is None:
             return None
         self.built[world.name] = world
@@ -343,14 +347,9 @@ class Reasoner:
         return False
 
     def readings(self, kinds: Sequence[str]) -> list[tuple[str, dict[str, Meaning]]]:
-        """The readings offered for these frames: those the questions read left, each a meaning for every frame
-        said with these, or, where they left none, every meaning for each of these frames in each world written
-        out, in every world there is where none is written out and all together do not offer too many, that
-        does not offer too many; of those, the
-        ones under which the lines of the questions read fail to hold least often (``fails``), within two
-        standard errors of the least; of those, the ones under which the questions read with these frames have as many outcomes as answers offered
-        (``telling``), where any has; and of those, once some of these questions are answered, the ones
-        under which the answers are not ``odds`` times less likely than under the best (``foretells``)."""
+        """The readings offered for these frames: those ``left`` gives, or, where it gives none, every meaning
+        for each of these frames in each world written out (in every world there is, where none is written out
+        and all together do not offer too many) that does not offer too many, narrowed (``narrowed``)."""
         if not kinds:
             return []
         sifted = self.left().get(kinds[0])
@@ -375,7 +374,9 @@ class Reasoner:
         return self._cases
 
     def narrowed(self, every: Sequence[Reading], cases: Sequence[Case], told: Sequence[tuple[Case, str]]) -> list[Reading]:
-        """Of some readings, those the questions read and the answers so far leave: see ``readings``."""
+        """Of some readings: those under which the lines of the questions read fail to hold least often, within
+        two standard errors of the least; of those, the ones under which the questions have as many outcomes as
+        answers offered, where any has; and of those, the ones not ``odds`` times worse than the best by the answers."""
         fails = [self.fails(reading, cases) for reading in every]
         least = min(fails, default=0)
         band = 2 * sqrt(least * (1 - least / max(len(cases[:60]), 1)))

@@ -160,3 +160,42 @@ def test_lines_that_make_no_ring_are_not_sifted() -> None:
     for _ in range(40):
         reasoner.read(ranked(rng)[0])
     assert reasoner.left()["_ outranks _"] is None
+
+
+def chained(rng: Random, misread: bool = False) -> tuple[Question, str]:
+    """Six things in a hidden order. Six lines, in two frames, say of each two neighbours and of one pair
+    farther apart which is above; two things are asked about and the answer names the one above. A question
+    ``misread`` has one name written for two things that are not neighbours."""
+    things: list[str] = []
+    while len(things) < 6:
+        made = name(rng)
+        if made not in things:
+            things.append(made)
+    far = rng.choice([(a, b) for a in range(6) for b in range(a + 2, 6)])
+    if misread:
+        things[far[1]] = things[far[0]]
+    lines = [f"{things[a]} tops {things[b]}" if rng.random() < 0.5 else f"{things[b]} sits under {things[a]}"
+             for a, b in [*zip(range(5), range(1, 6), strict=True), far] if things[a] != things[b]]
+    rng.shuffle(lines)
+    a, b = rng.sample(sorted({things.index(thing) for thing in things}), 2)
+    return (tuple(lines), f"which of {things[a]} and {things[b]}", (things[a], things[b])), things[min(a, b)]
+
+
+def test_answers_overrule_a_sifting_that_a_few_questions_read_wrongly_misled() -> None:
+    """Three questions of sixty contradict the order they were written of, so the sifting drops it and leaves
+    readings that say little; twenty answers bring back readings that answer rightly."""
+    rng = Random(1)
+    read = [chained(rng, misread=n < 3) for n in range(60)]
+    taught = [chained(rng) for _ in range(20)]
+    asked = [chained(rng) for _ in range(30)]
+    scores = []
+    for overrule in (True, False):
+        reasoner = Reasoner(kept={})
+        if not overrule:
+            reasoner.stands = lambda frames: []  # type: ignore[method-assign]
+        for one, _ in read + asked:
+            reasoner.read(one)
+        assert "v3r38" not in {world for world, _ in reasoner.left()["_ tops _"] or []}
+        reasoner.learn(taught)
+        scores.append(sum(reasoner.says(one) == answer for one, answer in asked))
+    assert scores[0] >= 28 and scores[0] >= scores[1] + 4, scores

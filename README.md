@@ -52,6 +52,13 @@ real question counts for it. Readings under which the questions read could not h
 are offered are dropped first. The sifting says nothing where fewer than five of the pieces read make a ring;
 lines without rings contradict under hardly any reading.
 
+That a reading forbids much the lines never did is evidence only as far as the test of what cannot hold is
+sound, and a reading that one question read wrongly contradicts is dropped. So once two or more questions with
+these frames are answered, the answers are asked too (`sift.overruled`): where a reading the lines never
+contradicted (`sift.standing`) makes the answers `odds` times likelier than the best the sifting left, the
+readings offered are the never-contradicted ones within `odds` of the best by the answers. Where the sifted
+readings already give the answers within `odds` of certainty nothing is scored and nothing changes.
+
 ## Worlds built from worlds
 
 Where frames are many and their lines make no ring, `beside` reads them by their words. A word in every frame
@@ -209,11 +216,14 @@ over a tenth more; the things, from the left, are asked about and offered. Which
 
 The form of a world and of a meaning; the builders `row` and `bound`; the echo as a part of a way, and that an
 answer naming a thing stands for a line with that thing first; brackets as grouping; the least number of rings
-for the sifting to speak; leave-one-out and odds of twenty as the test of a fallback reading; on a page, what is ink, a piece, a
-mark and a row, the eight heights of paper that part two sentences of a row, that like marks are two things only within a sentence, the three respects in which things are compared and the tenth, and that the things are what is
-asked about; and the reasoner. The three worlds written out are used only where neither the sifting nor the
-axes give a reading; `Reasoner(kept={})` does without them. Where the sifting is wrong and speaks, answers
-cannot overrule it. A page of text is read into words only within one size of type.
+for the sifting to speak; leave-one-out and odds of twenty as the test of a fallback reading and of answers
+overruling the sifting; on a page, what is ink, a piece, a mark and a row, the eight heights of paper that part
+two sentences of a row, that like marks are two things only within a sentence, the three respects in which
+things are compared and the tenth, and that the things are what is asked about; and the reasoner. The three
+worlds written out are used only where neither the sifting nor the axes give a reading; `Reasoner(kept={})`
+does without them. The sifting drops a reading that a single question contradicts, so one question read wrongly
+costs it the right reading until answers come, and answers bring back only readings never contradicted. A page
+of text is read into words only within one size of type.
 
 For things arranged: the two layouts and the relations of places listed above; the four things a sentence
 asking may want; the three ways of counting and the fourteen joinings; that the things are those the question

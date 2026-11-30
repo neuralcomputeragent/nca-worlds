@@ -7,6 +7,7 @@ frame may mean are the same up to the names of the kinds; one of each such famil
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import cache
 from itertools import permutations, product
 
 from .worlds import World
@@ -58,6 +59,7 @@ def row(size: int) -> World:
     return World(f"row{size}", list(range(size)), {"before": lambda a, b: a < b, **steps})  # type: ignore[operator, dict-item]
 
 
+@cache
 def bound(size: int = 5) -> dict[str, World]:
     """Worlds of two marks set side by side ``size`` times and bound together: a value is a mark in each place,
     and a relation holds of two values when one relation of two marks holds in every place. One world for each

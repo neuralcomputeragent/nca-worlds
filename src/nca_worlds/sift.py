@@ -10,12 +10,13 @@ reading is tighter than outright: one under which every scramble that holds also
 
 Whether lines can hold is found by narrowing pair by pair, which misses some sets of lines that cannot; and lines
 that make no ring contradict under hardly any reading, so that the readings that say most would be left, right
-or not. The sifting therefore says nothing unless enough of the pieces read make a ring.
+or not. The sifting therefore says nothing unless enough of the pieces read make a ring. For the same reason
+answers, once there are some, overrule a sifting they contradict (``overruled``).
 """
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from math import sqrt
+from math import log, sqrt
 from random import Random
 
 from .worlds import Meaning, World
@@ -85,6 +86,37 @@ def ringed(lines: Lines) -> bool:
     return len({frozenset((a, b)) for a, _, b in lines if a != b}) >= len({thing for a, _, b in lines for thing in (a, b)})
 
 
+def standing(kept: Mapping[str, World], pieces: Sequence[Lines]) -> list[Reading]:
+    """Every reading, in every world, that the pieces making a ring never contradict."""
+    pieces = [lines for lines in pieces if len(lines) > 1]
+    frames = sorted({frame for lines in pieces for _, frame, _ in lines},
+                    key=lambda frame: -sum(frame == one for lines in pieces for _, one, _ in lines))
+    rings = [lines for lines in pieces if ringed(lines)]
+    return [(name, meant) for name, world in kept.items() for meant in uncontradicted(world, frames, rings)]
+
+
+def overruled(left: list[Reading], standing: Callable[[], Sequence[Reading]], score: Callable[[Reading], float],
+              odds: float, most: int) -> list[Reading]:
+    """The readings to offer once questions are answered, ``score`` being the log of the chance a reading
+    gives the answers. That a reading forbids much the lines never did is evidence only as far as the test of
+    what cannot hold is sound; what was answered needs no such test. Where a reading the lines never
+    contradicted makes the answers ``odds`` times likelier than the best of those the sifting left, the
+    sifting is overruled: the never-contradicted readings within ``odds`` of the best by the answers are
+    offered. The sifting stands where its best reading already gives the answers within ``odds`` of
+    certainty, or where more than ``most`` readings were never contradicted."""
+    best = max(map(score, left))
+    if best >= -log(odds):
+        return left
+    wider = standing()
+    if len(wider) > most:
+        return left
+    scores = [score(reading) for reading in wider]
+    top = max(scores, default=best)
+    if top < best + log(odds):
+        return left
+    return [reading for reading, one in zip(wider, scores, strict=True) if one >= top - log(odds)]
+
+
 def left(kept: Mapping[str, World], pieces: Sequence[Lines], rng: Random, most: int = 20000,  # noqa: PLR0913
          first: int = 60, then: int = 400, few: int = 5, fit: Callable[[Reading], bool] | None = None) -> list[Reading] | None:
     """The readings never contradicted by the pieces that say most, or ``None`` where fewer than ``few`` of
@@ -93,12 +125,10 @@ def left(kept: Mapping[str, World], pieces: Sequence[Lines], rng: Random, most: 
     pieces = [lines for lines in pieces if len(lines) > 1]
     if sum(map(ringed, pieces)) < few:
         return None
-    frames = sorted({frame for lines in pieces for _, frame, _ in lines},
-                    key=lambda frame: -sum(frame == one for lines in pieces for _, one, _ in lines))
+    frames = {frame for lines in pieces for _, frame, _ in lines}
     if not pieces or sum(len(world.meanings) ** len(frames) for world in kept.values()) > most:
         return None
-    rings = [lines for lines in pieces if ringed(lines)]
-    readings: list[Reading] = [(name, meant) for name, world in kept.items() for meant in uncontradicted(world, frames, rings)]
+    readings = standing(kept, pieces)
     if fit is not None:
         readings = [reading for reading in readings if fit(reading)] or readings
     for count in (first, then):
