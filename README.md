@@ -154,7 +154,9 @@ most the count of wrong answers may be; where no further question comes within r
 readings that say no less than the best; at the last, one best reading (of those leaving the fewest
 unexplained, the one whose meanings hold in the smallest share of arrangements) and, for each frame, the
 meanings that cannot be told from its own with the other frames as they are. With one taught answer in ten
-replaced by a wrong one, the workshop's house game from lines stays at 100 of 100. A question that shows too many frames for its readings
+replaced by a wrong one, the workshop's house game from lines stays at 100 of 100. What the answers leave
+open is then settled by every question read, answered or not: the lines of a question hold together, so a
+meaning under which they leave no arrangement more often than a few misread questions would is dropped. A question that shows too many frames for its readings
 to be looked at waits until the others have left its frames few meanings, so easy questions answered beside
 hard ones bring the hard ones within reach. Of the layouts that explain a frame's questions alike, the one in
 which the answers leave the frame fewest meanings is kept.

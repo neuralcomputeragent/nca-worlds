@@ -304,9 +304,38 @@ class Arranger:
             again = self._again(layout, best[0], best[1], best[3])
             if again is not None:
                 best = self._sifted(layout, again, done)
+            self._held(layout, best[0])
             self._alive[layout.name] = best[:3]
             self._met[layout.name], self._lit[layout.name], self._apart[layout.name] = best[3:]
         return self._alive[layout.name]
+
+    def _held(self, layout: Layout, frames: dict[Key, set[Hashable]]) -> None:
+        """What the answers leave open, settled by every question read, answered or not. The lines of a
+        question hold together, so they leave some arrangement under the right reading; under a meaning
+        that says more than the right one they often leave none. For a frame left several meanings, each
+        is counted by the questions with it in which the lines leave nothing, the other frames as they
+        were left; kept are those that fail no more often than the least allows (``upper``: the lines of a
+        question read wrongly leave nothing under the right meaning too). A meaning that says less than
+        the right one is not told from it this way. By at most ``looked`` questions with the frame, and only
+        where the arrangements are built."""
+        for key in sorted(frames, key=repr):
+            if len(frames[key]) < 2 or key[0] not in (1, 2):
+                continue
+            fails, looked = dict.fromkeys(sorted(frames[key], key=repr), 0), 0
+            for case in self.read:
+                seen = self.seen(case, layout)
+                if key not in seen.keys or seen.models is None or any(other not in frames for other in seen.keys):
+                    continue
+                every = {meaning: [[meaning] if other == key else sorted(frames[other], key=repr) for other in seen.keys] for meaning in fails}
+                if any(self.picked(layout, seen, choices, self.wide, 8 * self.looked) is None for choices in every.values()):
+                    continue
+                looked += 1
+                for meaning, choices in every.items():
+                    fails[meaning] += not any(held for _, held, _ in self.readings(case, layout, choices, self.wide, seen))
+                if looked == self.looked:
+                    break
+            least = min(fails.values())
+            frames[key] = {meaning for meaning, failed in fails.items() if failed <= max(least + band(least, looked), upper(least, looked))}
 
     def _again(self, layout: Layout, frames: dict[Key, set[Hashable]], asks: dict[str, set[Fit]],
                met: dict[Key, set[int]]) -> dict[Key, set[Hashable]] | None:
