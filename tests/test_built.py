@@ -82,6 +82,21 @@ def test_places_are_read_by_the_axes_of_their_words_and_answered() -> None:
     assert sum(reasoner.says(asked) == answer for asked, answer in held) >= 27
 
 
+def test_one_answered_question_whose_lines_cannot_hold_costs_every_reading_alike() -> None:
+    """As above, but one of the twenty answered questions says of two things that each lies ``mer`` of the
+    other: its lines hold under no reading. The places are read all the same."""
+    rng, reasoner = Random(7), Reasoner(kept={})
+    held = [placed(rng) for _ in range(30)]
+    for asked, _ in held:
+        reasoner.read(asked)
+    taught = [placed(rng) for _ in range(20)]
+    (lines, asked, options), answer = taught[3]
+    first, second = lines[0].split()[0], lines[0].split()[-1]
+    taught[3] = ((f"{first} lies mer of {second}", f"{second} lies mer of {first}", *lines[1:]), asked, options), answer
+    reasoner.learn(taught)
+    assert sum(reasoner.says(asked) == answer for asked, answer in held) >= 27
+
+
 def test_a_sentence_asking_is_parted_at_its_brackets() -> None:
     def thing(word: str) -> bool:
         return word in ("a", "b", "c", "d")

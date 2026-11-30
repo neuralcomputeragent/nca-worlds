@@ -234,9 +234,10 @@ things are compared and the tenth, and that the things are what is asked about; 
 worlds written out are used only where neither the sifting nor the axes give a reading; `Reasoner(kept={})` does
 without them. The sifting drops a reading that a single question contradicts, so one question read wrongly costs
 it the right reading until answers come, and answers bring back only readings never contradicted. The fit by
-axes is as strict: a reading under which the lines of one answered question cannot hold is given up, so one
-question read wrongly among those answered leaves the frames it shares without a reading by axes. A page of text
-is read into words only within one size of type.
+axes does not: an answered question whose lines cannot hold under a reading counts against that reading as one
+it answers wrongly, and of readings that score alike the one with fewer such is taken; that a contradiction
+costs as much as a wrong answer, and no more, is given. A page of text is read into words only within one size
+of type.
 
 For things arranged: the two layouts and the relations of places listed above; the four things a sentence asking
 may want; the three ways of counting and the fourteen joinings; that the things are those the question shows;

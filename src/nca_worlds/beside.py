@@ -12,7 +12,9 @@ lines, each word's meaning as an answer is the one that follows in every answere
 right and in the fewest where it is not. Each axis starts from the reading under which the right answer's word
 is oftenest the only word of the axis that follows; then, axis by axis in turn, a reading is taken instead
 whenever more answered questions then have the right answer as the only answer that follows. An axis that
-can be left saying nothing without loss is left so. An axis none of whose words any answered question shows
+can be left saying nothing without loss is left so. An answered question whose lines cannot hold under a
+reading counts against the reading like any question it answers wrongly, and forbids nothing: a question
+read wrongly holds under no reading, and would leave its frames without one. An axis none of whose words any answered question shows
 is read as an axis of the same form already read is, word for word in order: which way round is free.
 """
 from __future__ import annotations
@@ -27,6 +29,7 @@ from .worlds import Meaning, World
 Line = tuple[Hashable, str, Hashable]
 Answered = tuple[Sequence[Line], tuple[Hashable, Hashable], Sequence[str], str]
 NONE = ""
+CANNOT = frozenset({"\0"})
 
 
 def axes(frames: Sequence[str]) -> list[tuple[str, ...]]:
@@ -113,9 +116,11 @@ class Beside:
 def read(axis: Sequence[str], world: World, lined: Mapping[str, Meaning | None], answered: Sequence[Answered],
          seen: dict[tuple[object, ...], int | None]) -> tuple[dict[str, Meaning | None], list[frozenset[str]]] | None:
     """Under these meanings of an axis's words in lines: what each word means as an answer, and, question by
-    question, the words that then follow; ``None`` where some question's lines cannot hold. A word's meaning as
-    an answer is one that follows in every question where it is right and in the fewest where it is not.
-    ``seen`` keeps what lines allowed, to be used again."""
+    question, the words that then follow, ``CANNOT`` where the question's lines cannot hold: the reading does
+    not answer that question, which counts against it and forbids nothing, so that one question read wrongly
+    costs every reading alike; ``None`` where no question's lines can hold. A word's meaning as an answer is
+    one that follows in every other question where it is right and in the fewest where it is not. ``seen``
+    keeps what lines allowed, to be used again."""
     masks = {word: world.all if one is None else world.meanings[one] for word, one in lined.items()}
     alloweds = []
     for n, (lines, asked, _, _) in enumerate(answered):
@@ -123,29 +128,31 @@ def read(axis: Sequence[str], world: World, lined: Mapping[str, Meaning | None],
         key = (world.name, n, tuple(mask for _, mask, _ in told))
         if key not in seen:
             seen[key] = world.allowed(told, asked)
-        if seen[key] is None:
-            return None
         alloweds.append(seen[key])
-    right = [on(axis, answer) for _, _, _, answer in answered]
+    right = [on(axis, answer) for (_, _, _, answer), allowed in zip(answered, alloweds, strict=True) if allowed is not None]
+    held = [allowed for allowed in alloweds if allowed is not None]
+    if not held:
+        return None
     meant: dict[str, Meaning | None] = {}
     for word in axis:
         best, least = None, sum(one != word for one in right) + 1
         for meaning, mask in world.meanings.items():
-            hits = [world.said(allowed, mask) for allowed in alloweds]
+            hits = [world.said(allowed, mask) for allowed in held]
             if all(hit for hit, one in zip(hits, right, strict=True) if one == word):
                 wrong = sum(hit for hit, one in zip(hits, right, strict=True) if one != word)
                 if wrong < least:
                     best, least = meaning, wrong
         meant[word] = best
     answer = {word: world.all if one is None else world.meanings[one] for word, one in meant.items()}
-    return meant, [frozenset(word for word in axis if world.said(allowed, answer[word])) for allowed in alloweds]
+    return meant, [CANNOT if allowed is None else frozenset(word for word in axis if world.said(allowed, answer[word])) for allowed in alloweds]
 
 
 def fitted(frames: Sequence[str], kept: Mapping[str, World], answered: Sequence[Answered], most: int = 30000,
            first: int = 8, wide: int = 40) -> Beside | None:
     """The reading of these frames by their axes that the answered questions fit best, or ``None`` where the
     frames have no axes or no axis can be read. An answer that shows on an axis nothing the axis has is
-    taken to be right when nothing on that axis follows. A world offering more than ``most`` readings of an axis is not
+    taken to be right when nothing on that axis follows. A question whose lines cannot hold under a reading
+    is one the reading does not answer; of readings that score alike, the one with fewer such is tried first. A world offering more than ``most`` readings of an axis is not
     tried on it; an axis's readings are sorted on the ``first`` questions, then those near the best on twice
     as many, until at most ``wide`` are left or every question is used."""
     found = axes(frames)
@@ -177,7 +184,7 @@ def fitted(frames: Sequence[str], kept: Mapping[str, World], answered: Sequence[
             top = max(marks)
             keep = [n for n, mark in enumerate(marks) if mark and mark >= 0.9 * top]
             if count == len(answered) or len(keep) <= wide:
-                for n in sorted(keep, key=lambda n: -marks[n])[:wide]:
+                for n in sorted(keep, key=lambda n: (-marks[n], sum(one is CANNOT for one in got[n][1])))[:wide]:  # type: ignore[index]
                     full = read(axis, live[n][0], live[n][1], answered, seen)
                     if full is not None:
                         mine.append((live[n][0], live[n][1], *full))
