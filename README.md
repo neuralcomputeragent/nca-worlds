@@ -143,10 +143,28 @@ cannot. Which of all these a frame, a counting word, a joining word and a senten
 answers: meanings under which the lines of the questions read leave no arrangement go first; then those that,
 with every meaning still allowed for the other frames, explain the answers least often (within two standard
 errors of the best); a layout that explains fewer questions with a frame than another is dropped for it; and
-what is left is weighed by the core's `Signed`, a part for each frame. A row read from its other end, or groups
-called by each other's names, answer alike, so the frames fix which is which: the one said most is held to the
-first of a meaning and its renamings, the next to one of the first two, and so on, as groups are numbered in the
-order they are first met.
+what is left is weighed by the core's `Signed`, a part for each frame.
+
+Every meaning may be in some reading that explains each answered question it meets and yet in no one reading
+that explains them all, so the meanings are sifted by whole readings as well: one reading of every frame
+together is sought that explains the most answered questions (each frame in turn given its best meaning until
+none gains, from every reading that explains the first questions), and a meaning is kept if some whole reading
+holding it comes within two standard errors of that. A question that shows too many frames for its readings
+to be looked at waits until the others have left its frames few meanings, so easy questions answered beside
+hard ones bring the hard ones within reach. Of the layouts that explain a frame's questions alike, the one in
+which the answers leave the frame fewest meanings is kept.
+
+A rule nobody says can be what a frame means. In groups, a frame of one thing may mean "apart": the things a
+question says it of are in groups all different. Written a word for each thing's kind and nothing else, the
+reasoner learns from answers that there is one of each kind to a group. `ranked` is groups standing in a row
+(before, after, just before, just after, beside, same, other); it is offered when the caller names it among
+the layouts.
+
+A row read from its other end, or groups called by each other's names, answer alike, so one reading of each
+such family is enough. It is picked reading by reading: along the frames whose meanings renaming changes, the
+one said most first, a meaning may name the place renaming ranks `r` only if the places before it are named
+by earlier frames of the question, or left to earlier frames the question does not show. A frame whose
+meaning renaming leaves alone takes no place.
 
 The meaning of a frame is made of pieces, one for each of its words, so a frame not yet answered about starts
 from what its words meant in other frames: taught "a zib b", the reasoner reads "a zib mo b" as the same until
@@ -243,7 +261,8 @@ it answers wrongly, and of readings that score alike the one with fewer such is 
 costs as much as a wrong answer, and no more, is given. A page of text is read into words only within one size
 of type.
 
-For things arranged: the two layouts and the relations of places listed above; the four things a sentence asking
+For things arranged: the layouts and the relations of places listed above, the meaning "apart" among them;
+that sixteen times as many readings are looked at in sifting as are offered to the weigher; the four things a sentence asking
 may want; the three ways of counting and the fourteen joinings; that the things are those the question shows;
 the renaming of places under which a layout answers alike; the bar of one in five hundred of the questions read
 in a place, for a frame; and which questions come from one place, which the caller says. For statements joined:

@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from itertools import combinations, permutations, product
 from random import Random
 
+from nca_worlds.layouts import groups, ranked
 from nca_worlds.reasoner import Question, Reasoner
 
 SOUNDS = ("ba", "de", "fi", "go", "hu", "ka", "le", "mi", "no", "pu", "ra", "se", "ti", "vo", "zu")
@@ -189,3 +190,66 @@ def test_three_groups_named_by_three_words_are_told_apart() -> None:
             reasoner.read(one)
         reasoner.learn(shown)
         assert sum(reasoner.says(one) == answer for one, answer in asked) >= 58, seed
+
+
+def dwelt(rng: Random, row: bool) -> tuple[Question, str]:
+    """As ``housed``, but that no two of a kind share a group is said nowhere: a line says of each thing its
+    kind ("zim", "qua") and no more. With ``row`` the groups stand in a row and a line may say of two things
+    that the first's group is just before the other's ("lef") or somewhere before it ("sor")."""
+    placed = [(*one, *other) for one in permutations(range(3)) for other in permutations(range(3))]
+    names = ["".join(rng.choice(SOUNDS) for _ in range(5)) for _ in range(6)]
+    holds = {"at": lambda model, a, b: model[a] == b, "same": lambda model, a, b: model[a] == model[b],
+             "lef": lambda model, a, b: model[a] + 1 == model[b], "sor": lambda model, a, b: model[a] < model[b]}
+    while True:
+        at, asked = rng.choice(placed), rng.randrange(6)
+
+        def left(clues: list[tuple[str, int, int]]) -> set[int]:
+            return {model[asked] for model in placed if all(holds[word](model, a, b) for word, a, b in clues)}
+
+        clues: list[tuple[str, int, int]] = []
+        for _ in range(40):
+            if len(left(clues)) == 1:
+                break
+            a, b = rng.sample(range(6), 2)
+            word = rng.choice(("at", "same", "lef", "sor") if row else ("at", "same"))
+            clue = ("at", a, at[a]) if word == "at" else (word, a, b)
+            if clue not in clues and clue[:2] != ("at", asked) and holds[word](at, *clue[1:]) and (word != "same" or a // 3 != b // 3):
+                clues.append(clue)
+        rng.shuffle(clues)
+        clues = [clue for n, clue in enumerate(clues) if len(left(clues[:n] + clues[n + 1:])) > 1]
+        if len(clues) >= 2 and len(left(clues)) == 1:
+            break
+    words = {"same": "mel", "lef": "lef", "sor": "sor"}
+    lines = [*(f"{names[a]} {('kes', 'tul', 'nar')[b]}" if word == "at" else f"{names[a]} {words[word]} {names[b]}" for word, a, b in clues),
+             *(f"{names[thing]} {('zim', 'qua')[thing // 3]}" for thing in rng.sample(range(6), 6))]
+    options = tuple(f"{names[asked]} {word}" for word in ("kes", "tul", "nar"))
+    return (tuple(lines), "wug", options), options[at[asked]]
+
+
+def taught(reasoner: Reasoner, read: list[tuple[Question, str]], shown: list[tuple[Question, str]], asked: list[tuple[Question, str]]) -> int:
+    for one, _ in read + shown + asked:
+        reasoner.read(one)
+    reasoner.learn(shown)
+    return sum(reasoner.says(one) == answer for one, answer in asked)
+
+
+def test_a_rule_nobody_says_is_learned_as_what_a_word_for_a_kind_means() -> None:
+    """One of each kind to a group, said in no line: the word for a kind comes to mean that the things it is
+    said of are in groups all different, and the questions that follow only with that are answered. Every
+    meaning is in some reading that explains each answered question, so the meanings are sifted by whole
+    readings; and a word that names no group takes none when the groups' names are told apart."""
+    rng = Random(4)
+    read, shown, asked = ([dwelt(rng, False) for _ in range(count)] for count in (60, 30, 60))
+    assert taught(Reasoner(kept={}), read, shown, asked) >= 58
+
+
+def test_what_easy_questions_settle_brings_hard_ones_within_reach() -> None:
+    """Groups in a row, with words for just before and somewhere before. A question shows too many words for
+    all its readings to be looked at; beside answered questions with fewer words it is read once those have
+    left its other words few meanings. Alone the hard questions teach nothing."""
+    rng = Random(5)
+    easy = [dwelt(rng, False) for _ in range(60)]
+    read, shown, asked = ([dwelt(rng, True) for _ in range(count)] for count in (40, 30, 40))
+    layouts = (groups(3), ranked(3))
+    assert taught(Reasoner(kept={}, layouts=layouts), easy[:30] + read, easy[30:] + shown, asked) >= 38
+    assert taught(Reasoner(kept={}, layouts=layouts), read, shown, asked) < 30

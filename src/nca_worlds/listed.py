@@ -41,7 +41,7 @@ from typing import NamedTuple
 import numpy as np
 from nca.learning.signs import Signed, Way
 
-from .arranged import Layout
+from .layouts import Layout
 from .frames import words
 
 Question = tuple[Sequence[str], str, Sequence[str]]

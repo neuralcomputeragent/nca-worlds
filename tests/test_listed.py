@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from itertools import permutations
 from random import Random
 
-from nca_worlds.arranged import chosen, groups, row
+from nca_worlds.layouts import chosen, groups, row
 from nca_worlds.listed import agreeing, leaning, lines, listed, stated, tells, ways
 from nca_worlds.reasoner import Question, Reasoner
 
