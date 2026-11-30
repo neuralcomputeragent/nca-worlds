@@ -197,9 +197,9 @@ def believed(case: Listed, learner: Signed[Line], weights: tuple[float, float] =
     from others: by what the lines give each answer (``given``) and by a mark of each (``agreeing``), each
     counted by its weight (``weighing``)."""
     offered = [option for option, _ in case.options]
-    lines_, mark = weights
-    told = given(case, learner) if lines_ else None
-    scores = [lines_ * (told[at] if told is not None else 0.0) + mark * (marks[at] if marks else 0.0) for at in range(len(offered))]
+    by_lines, by_mark = weights
+    told = given(case, learner) if by_lines else None
+    scores = [by_lines * (told[at] if told is not None else 0.0) + by_mark * (marks[at] if marks else 0.0) for at in range(len(offered))]
     if max(scores) - min(scores) < 1e-12:
         return None
     return max(zip(scores, offered, strict=True))[1]
@@ -235,7 +235,6 @@ def stated(case: Listed, layouts: Sequence[Layout]) -> Counter[tuple[Hashable, t
                     if 0 < sum(each) < len(each):
                         out[(layout.name, meaning), each] += 1
     return out
-
 
 
 def agreeing(found: Counter[tuple[Hashable, tuple[bool, ...]]], answers: int) -> list[float]:
@@ -284,9 +283,9 @@ def weighing(shown: Sequence[tuple[Listed, Hashable]], layouts: Sequence[Layout]
     """How much the lines count and how much the agreement among the answers, from list questions answered.
     The questions are halved by a fixed shuffle; ``taught`` gives a learner taught the lines of one half, and
     the lines of the other half are read by it, so that what the lines give is judged by answers they were
-    not fitted to. The two weights are then fitted together (``leaning``); the lines' is never under nought: lines
-    found to foretell nothing are left out, not turned round. With fewer than four questions that have
-    lines, the lines count in full and only the mark is weighed."""
+    not fitted to. The two weights are then fitted together (``leaning``); the lines' is never under nought:
+    lines found to foretell nothing are left out, not turned round. With fewer than four questions that
+    have lines, the lines count in full and only the mark is weighed."""
     wanted = [[option for option, _ in case.options].index(answer) for case, answer in shown]
     marks = [agreeing(stated(case, layouts), len(case.options)) for case, _ in shown]
     if sum(bool(case.lines) for case, _ in shown) < 4:
@@ -301,7 +300,7 @@ def weighing(shown: Sequence[tuple[Listed, Hashable]], layouts: Sequence[Layout]
                 told[at] = given(case, learner)
     rows = [([[0.0 if mine is None else mine[n], mark] for n, mark in enumerate(of)], at)
             for mine, of, at in zip(told, marks, wanted, strict=True)]
-    lines_, mark = leaning(rows, back)
-    if lines_ < 0:
+    by_lines, by_mark = leaning(rows, back)
+    if by_lines < 0:
         return 0.0, leaning(([[mark] for mark in of], at) for of, at in zip(marks, wanted, strict=True))[0]
-    return lines_, mark
+    return by_lines, by_mark
