@@ -7,7 +7,7 @@ from random import Random
 import numpy as np
 
 from nca_worlds.frames import Frames
-from nca_worlds.pictures import compared, name, question, rows, seen
+from nca_worlds.pictures import compared, name, parted, question, rows, seen
 from nca_worlds.reasoner import Question, Reasoner
 
 HUES = ((200, 40, 40), (40, 160, 40), (40, 60, 200), (200, 160, 30), (160, 40, 180), (30, 170, 170))
@@ -71,6 +71,26 @@ def test_the_things_of_a_page_are_set_against_each_other() -> None:
     lines, asked, offered = question(marks, lambda given: True, "x")  # type: ignore[misc]
     assert lines == (f"{long}x wider {short}x", f"{long}x fuller {short}x")
     assert asked == f"{short}x {long}x" and offered == (f"{short}x", f"{long}x")
+
+
+def test_two_sentences_side_by_side_on_a_row_are_read_apart() -> None:
+    page = paper(120, 480)
+    kinds = (("disc", HUES[0]), ("square", HUES[1]), ("wedge", HUES[2]))
+    for left, (first, second) in ((20, (0, 1)), (300, (1, 2))):
+        draw(page, *kinds[first], 20, left, 16)
+        word(page, 22, left + 30, 3)
+        draw(page, *kinds[second], 20, left + 60, 16)
+    draw(page, *kinds[0], 70, 20, 16)
+    word(page, 72, 50, 2)
+    draw(page, *kinds[2], 70, 80, 16)
+    marks = seen(page)
+    assert [len(row) for row in marks] == [6, 3]
+    assert [len(part) for part in parted(marks[0])] == [3, 3] and parted(marks[1]) == [marks[1]]
+    one, said, two, _, _, three = (given for given, _, _ in marks[0])
+    found = question(marks, lambda given: given in (one, two, three))
+    assert found == ((f"{one} {said} {two}", f"{two} {said} {three}"), f"{one} {marks[1][1][0]} {three}", (one, three))
+    whole = question(marks, lambda given: given in (one, two, three), wide=100.0)
+    assert whole is not None and whole[2] == (one, two, three), "a row of four things is no sentence: the page is taken for a picture"
 
 
 def taller(rng: Random) -> tuple[Question, str]:

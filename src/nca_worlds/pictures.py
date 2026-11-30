@@ -4,7 +4,8 @@ The paper is the commonest colour and anything darker or more coloured is ink. I
 pieces close together on a row are one mark (the letters of a word), and a large piece that is mostly empty
 inside with its ink along the rim of its box is a border and is left out. A mark's name is made from its ink as drawn and its hue or lack of one, so the same
 mark has the same name wherever and whenever it is drawn; two marks on one page of one hue whose shapes, laid
-on a small grid, differ in little share a name. Marks that overlap in height make a row, read from the left. Nothing
+on a small grid, differ in little share a name. Marks that overlap in height make a row, read from the left; where
+a row leaves the paper wide between two marks, a new sentence begins there (``parted``). Nothing
 here knows what any mark is: which names are things and which are words of a frame is for the reader to find,
 as with text.
 """
@@ -186,13 +187,28 @@ def compared(page: Sequence[Sequence[Seen]], thing: Callable[[str], bool], margi
             for at, word in ((1, "wider"), (2, "taller"), (3, "fuller")) if things[one][at] > (1 + margin) * things[other][at]]
 
 
-def question(page: Sequence[Sequence[Seen]], thing: Callable[[str], bool], mark: str = "", margin: float = 0.1) -> tuple[tuple[str, ...], str, tuple[str, ...]] | None:
-    """A page's rows as a question. Where two rows or more show two things each, they are its sentences, the
+def parted(row: Sequence[Seen], wide: float = 8.0) -> list[list[Seen]]:
+    """A row as the sentences set side by side on it: a mark farther from the one before it than ``wide``
+    times the height of the row's middle mark begins a new one."""
+    tall = sorted(bottom - top for _, (top, _, bottom, _), _ in row)[len(row) // 2] if row else 0
+    out: list[list[Seen]] = []
+    for mark in row:
+        if out and mark[1][1] - out[-1][-1][1][3] <= wide * tall:
+            out[-1].append(mark)
+        else:
+            out.append([mark])
+    return out
+
+
+def question(page: Sequence[Sequence[Seen]], thing: Callable[[str], bool], mark: str = "", margin: float = 0.1,
+             wide: float = 8.0) -> tuple[tuple[str, ...], str, tuple[str, ...]] | None:
+    """A page as a question, its sentences the rows parted where the paper is left wide (``parted``). Where
+    two sentences or more show two things each, they are the question's, the
     one whose frame is said least on the page, the last of those, asks, and the answers offered are its two
     things in order. Otherwise the sentences are the page's things compared (``compared``), and the things,
     from the left, are asked about and offered. ``mark`` is added to the name of every thing, so that a
     thing of one page is no thing of another. ``None`` where the page shows fewer than two things."""
-    words = [[given for given, _, _ in row] for row in page]
+    words = [[given for given, _, _ in part] for row in page for part in parted(row, wide)]
     two = [(tuple(word + mark for word in row if thing(word)), " ".join("_" if thing(word) else word for word in row),
             " ".join(word + mark if thing(word) else word for word in row)) for row in words]
     two = [row for row in two if len(row[0]) == 2]
