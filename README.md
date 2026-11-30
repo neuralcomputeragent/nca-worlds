@@ -144,7 +144,9 @@ answers: meanings under which the lines of the questions read leave no arrangeme
 with every meaning still allowed for the other frames, explain the answers least often (within two standard
 errors of the best); a layout that explains fewer questions with a frame than another is dropped for it; and
 what is left is weighed by the core's `Signed`, a part for each frame. A row read from its other end, or groups
-called by each other's names, answer alike, so one frame fixes which is which.
+called by each other's names, answer alike, so the frames fix which is which: the one said most is held to the
+first of a meaning and its renamings, the next to one of the first two, and so on, as groups are numbered in the
+order they are first met.
 
 The meaning of a frame is made of pieces, one for each of its words, so a frame not yet answered about starts
 from what its words meant in other frames: taught "a zib b", the reasoner reads "a zib mo b" as the same until

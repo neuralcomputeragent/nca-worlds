@@ -3,7 +3,7 @@ what must hold or what could, are learned from answers."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from itertools import permutations, product
+from itertools import combinations, permutations, product
 from random import Random
 
 from nca_worlds.reasoner import Question, Reasoner
@@ -142,3 +142,47 @@ def test_a_frame_never_answered_about_starts_from_what_its_words_meant_elsewhere
         reasoner.learn(shown)
         scores.append(sum(reasoner.says(one) == answer for one, answer in asked))
     assert scores[0] >= 48 and scores[0] >= scores[1] + 10, scores
+
+
+def housed(rng: Random) -> tuple[Question, str]:
+    """Six things of two kinds in three groups, one of each kind to a group. The lines say of a thing its group
+    ("kes", "tul", "nar"), of two things that they share one ("mel"), and of every two of a kind that they do not
+    ("dov"); they settle the group of one thing, of which no line says it, and none of them can be left out.
+    Asked: which group that thing is in."""
+    placed = [(*one, *other) for one in permutations(range(3)) for other in permutations(range(3))]
+    names = ["".join(rng.choice(SOUNDS) for _ in range(5)) for _ in range(6)]
+    while True:
+        at, asked = rng.choice(placed), rng.randrange(6)
+
+        def left(clues: list[tuple[str, int, int]]) -> set[int]:
+            return {model[asked] for model in placed if all(model[a] == b if word == "at" else model[a] == model[b] for word, a, b in clues)}
+
+        clues: list[tuple[str, int, int]] = []
+        while len(left(clues)) > 1:
+            a = rng.randrange(6)
+            b = rng.choice([b for b in range(6) if b // 3 != a // 3 and at[b] == at[a]])
+            clue = ("at", a, at[a]) if rng.random() < 0.5 else ("same", a, b)
+            if clue not in clues and clue[:2] != ("at", asked):
+                clues.append(clue)
+        rng.shuffle(clues)
+        clues = [clue for n, clue in enumerate(clues) if len(left(clues[:n] + clues[n + 1:])) > 1]
+        if len(clues) >= 2 and len(left(clues)) == 1:
+            break
+    lines = [" ".join(rng.sample(names, 6)),
+             *(f"{names[a]} {('kes', 'tul', 'nar')[b]}" if word == "at" else f"{names[a]} mel {names[b]}" for word, a, b in clues),
+             *(f"{names[a]} dov {names[b]}" for a, b in combinations(range(6), 2) if a // 3 == b // 3)]
+    options = tuple(f"{names[asked]} {word}" for word in ("kes", "tul", "nar"))
+    return (tuple(lines), "wug", options), options[at[asked]]
+
+
+def test_three_groups_named_by_three_words_are_told_apart() -> None:
+    """Calling the groups by each other's names answers every question alike. With one word held to a group, two
+    of three groups can still change names, and beliefs kept word by word put "both words name one group"
+    together from the two right readings: 20 of 60 here. Each word in turn held to the groups met so far, 60."""
+    rng = Random(6)
+    read, shown, asked = [housed(rng) for _ in range(60)], [housed(rng) for _ in range(30)], [housed(rng) for _ in range(60)]
+    reasoner = Reasoner(kept={})
+    for one, _ in read + shown + asked:
+        reasoner.read(one)
+    reasoner.learn(shown)
+    assert sum(reasoner.says(one) == answer for one, answer in asked) >= 58

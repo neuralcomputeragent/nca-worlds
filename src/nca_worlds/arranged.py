@@ -308,7 +308,7 @@ class Arranger:
         self.told: list[tuple[Laid, Hashable]] = []
         self._seen: dict[tuple[Laid, str], _Seen] = {}
         self._base: dict[tuple[str, Key, int], list[Hashable]] = {}
-        self._first: dict[str, Key | None] = {}
+        self._first: dict[str, list[Key]] = {}
         self._alive: dict[str, tuple[dict[Key, set[Hashable]], dict[str, set[Fit]], dict[Key, tuple[int, int]]]] = {}
         self._able: dict[Key, set[str]] | None = None
 
@@ -332,11 +332,14 @@ class Arranger:
             self._seen[key] = _Seen(case, layout)
         return self._seen[key]
 
-    def first(self, layout: Layout) -> Key | None:
-        """The frame by which a layout's places are told apart: the one said in the most questions read, of
-        those with a meaning that renaming the places changes. A row read from the other end, or groups
+    def first(self, layout: Layout) -> list[Key]:
+        """The frames by which a layout's places are told apart: those with a meaning that renaming the places
+        changes, the one said in the most questions read first. A row read from the other end, or groups
         called by each other's names, answer every question alike, so one of each such family of readings is
-        enough, and it is picked by this frame's meaning."""
+        enough. It is picked by these frames' meanings: the first takes the first of a meaning and what it
+        becomes under renaming, the next one of the first two, and so on, as groups are numbered in the order
+        they are first met; every family of readings keeps one that way, and where the frames name places
+        that differ, only one."""
         if layout.name not in self._first:
             said: dict[Key, int] = {}
             for case in self.read:
@@ -344,7 +347,7 @@ class Arranger:
                     said[key] = said.get(key, 0) + 1
             size = max((len(case.things) for case in self.read), default=2)
             turning = [key for key in said if any(layout.renamed(meaning, size) for meaning in (layout.two if key[0] == 2 else layout.one(size)))]
-            self._first[layout.name] = max(turning, key=lambda key: (said[key], key), default=None)
+            self._first[layout.name] = sorted(turning, key=lambda key: (said[key], key), reverse=True)
         return self._first[layout.name]
 
     def base(self, layout: Layout, key: Key, size: int) -> list[Hashable]:
@@ -352,8 +355,8 @@ class Arranger:
         count: exactly, at most or at least so many; words that join: each way two statements can be true or
         not together, but for all and none. A frame: those under which the frame's own lines in the questions
         read, at most ``looked`` of them, fail to leave any arrangement least often, within two standard
-        errors of the least; for the frame the places are told apart by (``first``), of a meaning and what it
-        becomes when the places are renamed, one."""
+        errors of the least; for the frames the places are told apart by (``first``), of a meaning and what it
+        becomes when the places are renamed, the first for the first frame, one of the first two for the next."""
         if key[0] in ("count", "join"):
             return list(COUNTS if key[0] == "count" else JOINS)
         at = (layout.name, key, size)
@@ -375,8 +378,9 @@ class Arranger:
                     fails[meaning] += not held
             least = min(fails.values(), default=0)
             kept = [meaning for meaning in every if fails[meaning] <= least + _band(least, len(mine))]
-            if self.first(layout) == key:
-                kept = [meaning for meaning in kept if all(repr(meaning) <= repr(other) for other in layout.renamed(meaning, size))]
+            if key in self.first(layout):
+                rank = self.first(layout).index(key)
+                kept = [meaning for meaning in kept if sum(repr(other) < repr(meaning) for other in layout.renamed(meaning, size)) <= rank]
             self._base[at] = kept
         return self._base[at]
 
